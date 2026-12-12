@@ -130,3 +130,53 @@ def test_coverage_consistent_across_result_formats(scanner, tmp_path, allowed):
         scanner.scan_file(path),
     ]
     assert [r.coverage_score for r in results] == [1.0 if allowed else 0.5] * 3
+
+
+def test_sdk_streaming_matches_dataframe_with_column_overrides(scanner, tmp_path):
+    scanner.policy.rules = [
+        Rule(columns=["message"], override_confidence=0.0),
+        Rule(columns=["strict"], override_confidence=1.0),
+    ]
+    scanner.policy.exceptions = [
+        PolicyException(dataset="contacts", allow_types=["sample"])
+    ]
+    path = tmp_path / "export.csv"
+    path.write_text("message,strict,other\nlow,high,high\n", encoding="utf-8")
+    expected = scanner.scan_dataframe(pd.read_csv(path), "contacts", 0.8)
+    actual = SDKScanner(scanner).scan_file(path, 0.8, dataset_name="contacts")
+    assert (
+        [(f.column, f.value) for f in actual.findings]
+        == [(f.column, f.value) for f in expected.findings]
+        == [("message", "low"), ("other", "high")]
+    )
+    assert actual.coverage_score == expected.coverage_score == 1.0
+    assert scanner.scan_file(path).coverage_score == 0.75
+
+
+@pytest.mark.parametrize(
+    ("args", "name", "coverage"),
+    [([], "export", 2 / 3), (["--dataset-name", "contacts"], "contacts", 1.0)],
+)
+def test_cli_keeps_low_confidence_column_override(
+    scanner, tmp_path, monkeypatch, args, name, coverage
+):
+    import json
+    from click.testing import CliRunner
+    from palla.cli.main import cli
+
+    scanner.policy.rules = [Rule(columns=["message"], override_confidence=0.0)]
+    scanner.policy.exceptions = [
+        PolicyException(dataset="contacts", allow_types=["sample"])
+    ]
+    monkeypatch.setattr("palla.cli.commands.scan.Scanner", lambda policy: scanner)
+    path = tmp_path / "export.csv"
+    path.write_text("message,other\nlow,high\n", encoding="utf-8")
+    output = tmp_path / "results.json"
+    result = CliRunner().invoke(
+        cli, ["scan", str(path), "--format", "json", "-o", str(output), *args]
+    )
+    assert result.exit_code == 1
+    report = json.loads(output.read_text())
+    assert report["scan_metadata"]["dataset_name"] == name
+    assert report["scan_metadata"]["coverage_score"] == coverage
+    assert len(report["findings"]) == 2

@@ -29,7 +29,9 @@ from ..utils import format_findings_table, load_dataframe
     help="Output format for results",
 )
 @click.option(
-    "--dataset-name", default="unknown", help="Name of the dataset being scanned"
+    "--dataset-name",
+    default=None,
+    help="Dataset name for policy exceptions (defaults to the file stem)",
 )
 @click.option(
     "--confidence-threshold",
@@ -70,10 +72,14 @@ def scan_command(
 
         # Create scanner
         scanner = Scanner(policy)
+        if dataset_name is None:
+            dataset_name = input_file.stem
 
         # Prefer streaming for CSV/text to avoid large memory usage
         if input_file.suffix.lower() in [".csv", ".txt", ".md"]:
-            scan_result = scanner.scan_file(input_file, confidence_threshold)
+            scan_result = scanner.scan_file(
+                input_file, confidence_threshold, dataset_name
+            )
             if verbose:
                 click.echo(
                     f"Stream-scanned {scan_result.total_rows} rows and {scan_result.total_columns} columns"
@@ -82,17 +88,14 @@ def scan_command(
             df = load_dataframe(input_file)
             if verbose:
                 click.echo(f"Loaded {len(df)} rows and {len(df.columns)} columns")
-            scan_result = scanner.scan_dataframe(df, dataset_name)
+            scan_result = scanner.scan_dataframe(df, dataset_name, confidence_threshold)
 
-        # Filter findings by confidence threshold
-        # If using streaming with threshold, findings already filtered; but safe to filter again
-        filtered_findings = [
-            f for f in scan_result.findings if f.confidence >= confidence_threshold
-        ]
+        # The scanner has already applied per-column confidence overrides.
+        filtered_findings = scan_result.findings
 
         if verbose:
             click.echo(
-                f"Found {len(filtered_findings)} PII instances above confidence threshold {confidence_threshold}"
+                f"Found {len(filtered_findings)} PII instances after applying confidence thresholds"
             )
 
         # Prepare output data

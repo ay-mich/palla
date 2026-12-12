@@ -86,6 +86,8 @@ palla policy validate new_policy.yaml
 
 ![Palla writes a masked CSV and an audit report, then displays the masked CSV](https://raw.githubusercontent.com/ay-mich/palla/v0.2.0/docs/demo/mask-and-audit.png)
 
+`palla scan` uses the file stem as the dataset name for policy exceptions and coverage. Pass `--dataset-name contacts` to override it. Column confidence overrides take precedence over the scan threshold.
+
 `palla scan` exits with `0` when there are no findings and `1` when it finds PII or encounters a scan error. Check the error output to distinguish those cases.
 
 ### Handling scan and audit output
