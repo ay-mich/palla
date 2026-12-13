@@ -112,7 +112,7 @@ class PallaClient:
         self,
         df: Any,
         dataset_name: Optional[str] = None,
-        confidence_threshold: float = 0.5,
+        confidence_threshold: Optional[float] = None,
     ) -> ScanResult:
         """
         Scan a pandas DataFrame for PII.
@@ -120,7 +120,7 @@ class PallaClient:
         Args:
             df: DataFrame to scan
             dataset_name: Optional name for the dataset
-            confidence_threshold: Minimum confidence threshold for findings
+            confidence_threshold: Override policy minimum confidence threshold
 
         Returns:
             ScanResult with detected PII
@@ -128,14 +128,14 @@ class PallaClient:
         return self.scanner.scan_dataframe(df, dataset_name, confidence_threshold)
 
     def scan_text(
-        self, text: str, confidence_threshold: float = 0.5
+        self, text: str, confidence_threshold: Optional[float] = None
     ) -> List[Dict[str, Any]]:
         """
         Scan text for PII and return findings.
 
         Args:
             text: Text to scan for PII
-            confidence_threshold: Minimum confidence score (0.0-1.0)
+            confidence_threshold: Override policy minimum confidence score (0.0-1.0)
 
         Returns:
             List of PII findings with location, type, and confidence
@@ -147,14 +147,16 @@ class PallaClient:
         return self.scanner.scan_text(text, confidence_threshold)
 
     def scan_file(
-        self, file_path: Union[str, Path], confidence_threshold: float = 0.5
+        self,
+        file_path: Union[str, Path],
+        confidence_threshold: Optional[float] = None,
     ) -> ScanResult:
         """
         Scan a file for PII.
 
         Args:
             file_path: Path to file to scan
-            confidence_threshold: Minimum confidence threshold for findings
+            confidence_threshold: Override policy minimum confidence threshold
 
         Returns:
             ScanResult with detected PII
@@ -263,14 +265,16 @@ class PallaClient:
             raise ValueError(f"Unsupported format type: {fmt}")
 
     def quick_scan(
-        self, data: Union[pd.DataFrame, str, Path], confidence_threshold: float = 0.5
+        self,
+        data: Union[pd.DataFrame, str, Path],
+        confidence_threshold: Optional[float] = None,
     ) -> Dict[str, Any]:
         """
         Perform a quick scan and return summary results.
 
         Args:
             data: Data to scan (DataFrame, text, or file path)
-            confidence_threshold: Minimum confidence threshold
+            confidence_threshold: Override policy minimum confidence threshold
 
         Returns:
             Dictionary with scan summary
