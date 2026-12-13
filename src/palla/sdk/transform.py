@@ -251,12 +251,18 @@ class SDKTransform:
         elif isinstance(data, str):
             _, text_findings = self.transform_text(data, dry_run=True)
 
-            return text_findings[:max_samples]
+            return [
+                {**item, "action": item.get("action_taken")}
+                for item in text_findings[:max_samples]
+            ]
 
         elif isinstance(data, dict):
             _, dict_findings = self.transform_dictionary(data, dry_run=True)
 
-            return dict_findings[:max_samples]
+            return [
+                {**item, "action": item.get("action_taken")}
+                for item in dict_findings[:max_samples]
+            ]
 
         else:
             raise ValueError(f"Unsupported data type: {type(data)}")

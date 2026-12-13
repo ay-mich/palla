@@ -94,6 +94,10 @@ def transform_command(
                 k: (len(v) if isinstance(v, list) else int(v))
                 for k, v in audit_report_obj.findings_by_type.items()
             }
+            action_distribution: dict[str, int] = {}
+            for finding in audit_report_obj.findings:
+                action = finding.action_taken or "none"
+                action_distribution[action] = action_distribution.get(action, 0) + 1
 
             audit_data = {
                 "job_name": audit_report_obj.job_name,
@@ -103,6 +107,7 @@ def transform_command(
                 "residual_risk": audit_report_obj.residual_risk,
                 "summary_stats": audit_report_obj.summary_stats,
                 "findings_by_type": counts_by_type,
+                "action_distribution": action_distribution,
                 "performance_metrics": audit_report_obj.performance_metrics,
                 "samples": audit_report_obj.samples,
                 "scan_metadata": {
@@ -125,7 +130,10 @@ def transform_command(
         click.echo(f"Residual Risk: {audit_report_obj.residual_risk:.2%}")
 
         for pii_type, findings in audit_report_obj.findings_by_type.items():
-            click.echo(f"{pii_type}: {len(findings)} instances")
+            actions = sorted({f.action_taken or "none" for f in findings})
+            click.echo(
+                f"{pii_type}: {len(findings)} instances (action: {', '.join(actions)})"
+            )
 
         # Show performance metrics
         if verbose:

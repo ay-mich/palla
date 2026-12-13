@@ -124,3 +124,43 @@ def test_sdk_transform_nullify_policy_no_pii_leak():
 
     df_out, _ = st.transform_dataframe(pd.DataFrame({"email": ["john@example.com"]}))
     assert pd.isna(df_out.loc[0, "email"])
+
+
+def test_sdk_transform_preview_transformation_populates_action_and_value():
+    policy = Policy(
+        name="preview-policy",
+        version="1.0",
+        rules=[
+            Rule(match="email", action="mask"),
+            Rule(match="phone", action="redact"),
+        ],
+        default_action="redact",
+    )
+    st = SDKTransform(Transform(policy))
+
+    text_previews = st.preview_transformation("Email john@example.com")
+    assert len(text_previews) == 1
+    assert text_previews[0]["action"] == "mask"
+    assert text_previews[0]["transformed_value"] is not None
+    assert "john" not in text_previews[0]["transformed_value"]
+
+    caller_dict = {"email": "john@example.com", "phone": "555-123-4567"}
+    dict_previews = st.preview_transformation(caller_dict)
+    assert caller_dict == {"email": "john@example.com", "phone": "555-123-4567"}
+    dict_by_type = {p["type"]: p for p in dict_previews}
+    assert dict_by_type["email"]["action"] == "mask"
+    assert "john" not in dict_by_type["email"]["transformed_value"]
+    assert dict_by_type["phone"]["action"] == "redact"
+    assert dict_by_type["phone"]["transformed_value"] == "[transformed]"
+
+    caller_df = pd.DataFrame({"email": ["john@example.com"], "phone": ["555-123-4567"]})
+    df_snapshot = caller_df.copy()
+    df_previews = st.preview_transformation(caller_df)
+    pd.testing.assert_frame_equal(caller_df, df_snapshot)
+    df_by_type = {p["type"]: p for p in df_previews}
+    assert df_by_type["email"]["action"] == "mask"
+    assert "john" not in df_by_type["email"]["transformed_value"]
+    assert df_by_type["phone"]["action"] == "redact"
+    assert df_by_type["phone"]["transformed_value"] == "[transformed]"
+
+    assert len(st.preview_transformation(caller_df, max_samples=1)) == 1
