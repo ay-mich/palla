@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import time
 import logging
+from copy import copy, deepcopy
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -61,11 +62,15 @@ class Transform:
 
         # First scan for PII
         scan_result = self.scanner.scan_dataframe(df, dataset_name)
+        samples: Dict[str, List[str]] = {}
 
         if dry_run:
-            # For dry run, just return original data with report
+            self._preview_findings(scan_result.findings, dataset_name, samples)
             audit_report = self._create_audit_report(
-                scan_result, job_name or f"dry_run_{dataset_name}", start_time
+                scan_result,
+                job_name or f"dry_run_{dataset_name}",
+                start_time,
+                samples,
             )
             return df.copy(), audit_report
 
@@ -77,9 +82,6 @@ class Transform:
 
         # Create a copy to modify
         df_transform = df.copy()
-
-        # Apply transformations (grouped per cell to avoid span drift)
-        samples: Dict[str, List[str]] = {}
 
         # Ensure columns with findings can safely accept string replacements.
         # This avoids FutureWarning/TypeError when assigning strings into
@@ -128,14 +130,10 @@ class Transform:
             has_nullified = False
             # Sort by start position descending
             for finding in sorted(cell_findings, key=lambda x: x.span[0], reverse=True):
-                if self.policy.is_allowed(dataset_name, finding.type):
-                    finding.action_taken = "allow"
+                if self._plan_finding(finding, dataset_name, samples) is None:
                     continue
 
-                action = self._get_action_for_finding(finding)
-                transformed_value = self._apply_transformation(
-                    finding.value, action, finding.type
-                )
+                transformed_value = finding.transformed_value
                 if transformed_value is None:
                     has_nullified = True
 
@@ -143,14 +141,6 @@ class Transform:
                     cell_text, finding.span, finding.value, transformed_value
                 )
                 modified = True
-
-                finding.transformed_value = transformed_value
-                finding.action_taken = action
-
-                if action not in samples:
-                    samples[action] = []
-                if len(samples[action]) < self.policy.reporting["store_samples"]:
-                    samples[action].append(f"{finding.value} → {transformed_value}")
 
             if modified:
                 if has_nullified and cell_text == "":
@@ -164,6 +154,48 @@ class Transform:
         )
 
         return df_transform, audit_report
+
+    def _preview_findings(
+        self,
+        findings: List[Finding],
+        dataset_name: Optional[str] = None,
+        samples: Optional[Dict[str, List[str]]] = None,
+    ) -> None:
+        """Reuse existing tokens without saving new mappings in the live registry."""
+        if not findings:
+            return
+        preview = copy(self)
+        preview.transform_registry = deepcopy(self.transform_registry)
+        for finding in findings:
+            preview._plan_finding(finding, dataset_name, samples)
+
+    def _plan_finding(
+        self,
+        finding: Finding,
+        dataset_name: Optional[str] = None,
+        samples: Optional[Dict[str, List[str]]] = None,
+    ) -> Optional[str]:
+        """Populate planned action and simulated value for a finding."""
+        if dataset_name is not None and self.policy.is_allowed(
+            dataset_name, finding.type
+        ):
+            finding.action_taken = "allow"
+            return None
+
+        action = self._get_action_for_finding(finding)
+        transformed_value = self._apply_transformation(
+            finding.value, action, finding.type
+        )
+        finding.transformed_value = transformed_value
+        finding.action_taken = action
+
+        if samples is not None:
+            if action not in samples:
+                samples[action] = []
+            if len(samples[action]) < self.policy.reporting["store_samples"]:
+                samples[action].append(f"{finding.value} → {transformed_value}")
+
+        return action
 
     def _get_action_for_finding(self, finding: Finding) -> str:
         """Determine the transformation action for a finding."""
@@ -319,6 +351,7 @@ class Transform:
         findings = self.scanner.scan_text(text)
 
         if dry_run:
+            self._preview_findings(findings)
             return text, findings
 
         transform_text = text
@@ -327,19 +360,15 @@ class Transform:
         sorted_findings = sorted(findings, key=lambda f: f.span[0], reverse=True)
 
         for finding in sorted_findings:
-            action = self._get_action_for_finding(finding)
-            transformed_value = self._apply_transformation(
-                finding.value, action, finding.type
-            )
+            self._plan_finding(finding)
 
             # Replace in text
             transform_text = self._replace_span(
-                transform_text, finding.span, finding.value, transformed_value
+                transform_text,
+                finding.span,
+                finding.value,
+                finding.transformed_value,
             )
-
-            # Update finding
-            finding.transformed_value = transformed_value
-            finding.action_taken = action
 
         return transform_text, findings
 
@@ -359,6 +388,7 @@ class Transform:
         findings = self.scanner.scan_dict(data)
 
         if dry_run:
+            self._preview_findings(findings)
             return data.copy(), findings
 
         transform_data = data.copy()
@@ -372,19 +402,14 @@ class Transform:
             value_text = str(transform_data[key])
             has_nullified = False
             for finding in sorted(key_findings, key=lambda x: x.span[0], reverse=True):
-                action = self._get_action_for_finding(finding)
-                transformed_value = self._apply_transformation(
-                    finding.value, action, finding.type
-                )
+                self._plan_finding(finding)
+                transformed_value = finding.transformed_value
                 if transformed_value is None:
                     has_nullified = True
 
                 value_text = self._replace_span(
                     value_text, finding.span, finding.value, transformed_value
                 )
-
-                finding.transformed_value = transformed_value
-                finding.action_taken = action
 
             if has_nullified and value_text == "":
                 transform_data[key] = None
@@ -403,31 +428,23 @@ class Transform:
         """Transform text and produce an AuditReport."""
         start_time = time.time()
         scan_result = self.scanner.scan_text_result(text, dataset_name)
+        samples: Dict[str, List[str]] = {}
 
         if dry_run:
+            self._preview_findings(scan_result.findings, dataset_name, samples)
             audit = self._create_audit_report(
-                scan_result, job_name or f"dry_run_{dataset_name}", start_time
+                scan_result, job_name or f"dry_run_{dataset_name}", start_time, samples
             )
             return text, audit
 
         transform_text = text
-        samples: Dict[str, List[str]] = {}
         # Sort in reverse order to keep spans valid
         for f in sorted(scan_result.findings, key=lambda f: f.span[0], reverse=True):
-            if self.policy.is_allowed(dataset_name, f.type):
-                f.action_taken = "allow"
+            if self._plan_finding(f, dataset_name, samples) is None:
                 continue
-            action = self._get_action_for_finding(f)
-            transformed_value = self._apply_transformation(f.value, action, f.type)
             transform_text = self._replace_span(
-                transform_text, f.span, f.value, transformed_value
+                transform_text, f.span, f.value, f.transformed_value
             )
-            f.transformed_value = transformed_value
-            f.action_taken = action
-            if action not in samples:
-                samples[action] = []
-            if len(samples[action]) < self.policy.reporting["store_samples"]:
-                samples[action].append(f"{f.value} → {transformed_value}")
 
         audit = self._create_audit_report(
             scan_result, job_name or f"transform_{dataset_name}", start_time, samples

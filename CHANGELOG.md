@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Apply column confidence overrides to streaming CSV scans and use the supplied dataset name for file scan policy exceptions and coverage (#122).
+- Populate planned `action_taken`, simulated `transformed_value`, and samples when `dry_run=True` across `Transform` methods, expose consistent `action` and `transformed_value` keys in `SDKTransform.preview_transformation()`, and report simulated action distribution and residual risk in `palla transform --dry-run` (#139).
 - Honor `policy.thresholds["min_confidence"]` by default in `PallaClient`, `SDKScanner`, and `palla scan` when `confidence_threshold` is omitted, while preserving explicit overrides including `0.0` (#138).
 
 - Preserve intentional `None` and empty-string outputs for `nullify` across `Transform` (`transform_text`, `transform_text_with_report`, `transform_dict`, `transform_dataframe`) and `SDKTransform.test_transformer` instead of falling back to unmodified PII.

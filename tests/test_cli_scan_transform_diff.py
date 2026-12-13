@@ -53,11 +53,18 @@ def test_cli_transform_dry_run_writes_audit(tmp_path: Path):
 
     # Dry run message is printed regardless of residual risk
     assert "Dry run completed" in result.output
+    assert result.exit_code == 0
+    assert not output_csv.exists()
+    assert input_csv.read_text(encoding="utf-8") == "email\nuser@example.com\n"
     # Audit report should be generated
     assert audit_json.exists()
     audit = json.loads(audit_json.read_text(encoding="utf-8"))
     assert audit["job_name"].startswith("transform_")
     assert "coverage_score" in audit and "residual_risk" in audit
+    assert audit["residual_risk"] == 0.0
+    assert audit["action_distribution"] == {"mask": 1}
+    assert "mask" in audit["samples"]
+    assert "action: mask" in result.output
 
 
 def test_cli_diff_detects_changes_and_writes_json(tmp_path: Path):
