@@ -36,8 +36,11 @@ from ..utils import format_findings_table, load_dataframe
 @click.option(
     "--confidence-threshold",
     type=float,
-    default=0.5,
-    help="Minimum confidence threshold for PII detection",
+    default=None,
+    help=(
+        "Minimum confidence threshold for PII detection "
+        "(defaults to policy min_confidence)"
+    ),
 )
 @click.option(
     "--show-samples",
@@ -99,6 +102,12 @@ def scan_command(
             )
 
         # Prepare output data
+        resolved_threshold = scan_result.scan_metadata.get(
+            "confidence_threshold",
+            policy.thresholds.get("min_confidence", 0.65)
+            if confidence_threshold is None
+            else confidence_threshold,
+        )
         by_type = {k: len(v) for k, v in scan_result.get_findings_by_type().items()}
         output_data = {
             "scan_metadata": {
@@ -107,7 +116,7 @@ def scan_command(
                 "total_rows": scan_result.total_rows,
                 "total_columns": scan_result.total_columns,
                 "coverage_score": scan_result.coverage_score,
-                "confidence_threshold": confidence_threshold,
+                "confidence_threshold": resolved_threshold,
                 "policy_name": policy.name,
                 "policy_version": policy.version,
             },

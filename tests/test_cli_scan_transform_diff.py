@@ -98,3 +98,65 @@ def test_cli_diff_detects_changes_and_writes_json(tmp_path: Path):
 
 def test_cli_utils_format_findings_table_empty_list():
     assert format_findings_table([]) == "No PII findings detected."
+
+
+def test_cli_scan_honors_policy_min_confidence_and_explicit_override(tmp_path: Path):
+    csv_path = tmp_path / "data.csv"
+    csv_path.write_text(
+        "note\nBorn 01/15/1990 email john@example.com\n", encoding="utf-8"
+    )
+
+    runner = CliRunner()
+
+    # Default policy min_confidence=0.65 skips the 0.50 date_of_birth match in note column
+    default_res = runner.invoke(cli, ["scan", str(csv_path), "--format", "json"])
+    assert default_res.exit_code == 1
+    default_out = json.loads(default_res.stdout)
+    assert default_out["scan_metadata"]["confidence_threshold"] == 0.65
+    assert [f["type"] for f in default_out["findings"]] == ["email"]
+
+    # Custom policy min_confidence=0.99 filters out email (0.95) when flag is omitted
+    policy_path = tmp_path / "strict_policy.yaml"
+    policy_path.write_text(
+        "name: strict\nversion: '1.0'\nthresholds:\n  min_confidence: 0.99\n",
+        encoding="utf-8",
+    )
+    strict_out_path = tmp_path / "strict_out.json"
+    strict_res = runner.invoke(
+        cli,
+        [
+            "--policy",
+            str(policy_path),
+            "scan",
+            str(csv_path),
+            "--format",
+            "json",
+            "-o",
+            str(strict_out_path),
+        ],
+    )
+    assert strict_res.exit_code == 0
+    strict_out = json.loads(strict_out_path.read_text(encoding="utf-8"))
+    assert strict_out["scan_metadata"]["confidence_threshold"] == 0.99
+    assert strict_out["findings"] == []
+
+    # Explicit --confidence-threshold 0.0 overrides policy threshold
+    override_res = runner.invoke(
+        cli,
+        [
+            "--policy",
+            str(policy_path),
+            "scan",
+            str(csv_path),
+            "--format",
+            "json",
+            "--confidence-threshold",
+            "0.0",
+        ],
+    )
+    assert override_res.exit_code == 1
+    override_out = json.loads(override_res.stdout)
+    assert override_out["scan_metadata"]["confidence_threshold"] == 0.0
+    assert {"date_of_birth", "email"}.issubset(
+        {f["type"] for f in override_out["findings"]}
+    )

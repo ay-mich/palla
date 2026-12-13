@@ -37,7 +37,7 @@ class SDKScanner:
         self,
         df: pd.DataFrame,
         dataset_name: Optional[str] = None,
-        confidence_threshold: float = 0.5,
+        confidence_threshold: Optional[float] = None,
     ) -> ScanResult:
         """
         Scan a pandas DataFrame for PII.
@@ -45,7 +45,7 @@ class SDKScanner:
         Args:
             df: DataFrame to scan
             dataset_name: Optional name for the dataset
-            confidence_threshold: Minimum confidence threshold for findings
+            confidence_threshold: Override policy minimum confidence threshold
 
         Returns:
             ScanResult with detected PII
@@ -55,14 +55,14 @@ class SDKScanner:
         )
 
     def scan_text(
-        self, text: str, confidence_threshold: float = 0.5
+        self, text: str, confidence_threshold: Optional[float] = None
     ) -> List[Dict[str, Any]]:
         """
         Scan text for PII.
 
         Args:
             text: Text to scan
-            confidence_threshold: Minimum confidence threshold for findings
+            confidence_threshold: Override policy minimum confidence threshold
 
         Returns:
             List of findings as dictionaries
@@ -87,7 +87,7 @@ class SDKScanner:
     def scan_file(
         self,
         file_path: Union[str, Path],
-        confidence_threshold: float = 0.5,
+        confidence_threshold: Optional[float] = None,
         dataset_name: Optional[str] = None,
     ) -> ScanResult:
         """
@@ -95,7 +95,7 @@ class SDKScanner:
 
         Args:
             file_path: Path to file to scan
-            confidence_threshold: Minimum confidence threshold for findings
+            confidence_threshold: Override policy minimum confidence threshold
             dataset_name: Dataset for policy exceptions, defaults to the file stem.
 
         Returns:
@@ -133,14 +133,14 @@ class SDKScanner:
             raise ValueError(f"Unsupported file format: {file_path.suffix}")
 
     def scan_dictionary(
-        self, data: Dict[str, Any], confidence_threshold: float = 0.5
+        self, data: Dict[str, Any], confidence_threshold: Optional[float] = None
     ) -> List[Dict[str, Any]]:
         """
         Scan a dictionary for PII.
 
         Args:
             data: Dictionary to scan
-            confidence_threshold: Minimum confidence threshold for findings
+            confidence_threshold: Override policy minimum confidence threshold
 
         Returns:
             List of findings as dictionaries
