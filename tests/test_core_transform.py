@@ -243,3 +243,22 @@ def test_dry_run_populates_planned_actions_and_previews_without_mutating():
     assert rep_by_type["phone"].transformed_value is None
     assert report_audit.residual_risk == 0.0
     assert "mask" in report_audit.samples
+
+
+def test_dry_runs_preserve_live_token_map():
+    t = Transform(Policy(rules=[Rule(match="email", action="tokenize")]))
+    tokenizer = t.transform_registry.get_transformer("tokenize")
+    existing, _ = t.transform_text("existing@example.com")
+    before = tokenizer.get_token_map()
+    assert before == {"existing@example.com": existing}
+
+    email = "preview@example.com"
+    _, findings = t.transform_text(f"{email} {email}", dry_run=True)
+    assert len(findings) == 2
+    assert findings[0].transformed_value.startswith("TOK_")
+    assert findings[0].transformed_value == findings[1].transformed_value
+    t.transform_dict({"email": email}, dry_run=True)
+    t.transform_dataframe(pd.DataFrame({"email": [email]}), dry_run=True)
+    _, report = t.transform_text_with_report("existing@example.com", dry_run=True)
+    assert report.findings[0].transformed_value == existing
+    assert tokenizer.get_token_map() == before

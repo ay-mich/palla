@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import time
 import logging
+from copy import copy, deepcopy
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -64,8 +65,7 @@ class Transform:
         samples: Dict[str, List[str]] = {}
 
         if dry_run:
-            for finding in scan_result.findings:
-                self._plan_finding(finding, dataset_name, samples)
+            self._preview_findings(scan_result.findings, dataset_name, samples)
             audit_report = self._create_audit_report(
                 scan_result,
                 job_name or f"dry_run_{dataset_name}",
@@ -154,6 +154,20 @@ class Transform:
         )
 
         return df_transform, audit_report
+
+    def _preview_findings(
+        self,
+        findings: List[Finding],
+        dataset_name: Optional[str] = None,
+        samples: Optional[Dict[str, List[str]]] = None,
+    ) -> None:
+        """Reuse existing tokens without saving new mappings in the live registry."""
+        if not findings:
+            return
+        preview = copy(self)
+        preview.transform_registry = deepcopy(self.transform_registry)
+        for finding in findings:
+            preview._plan_finding(finding, dataset_name, samples)
 
     def _plan_finding(
         self,
@@ -337,8 +351,7 @@ class Transform:
         findings = self.scanner.scan_text(text)
 
         if dry_run:
-            for finding in findings:
-                self._plan_finding(finding)
+            self._preview_findings(findings)
             return text, findings
 
         transform_text = text
@@ -375,8 +388,7 @@ class Transform:
         findings = self.scanner.scan_dict(data)
 
         if dry_run:
-            for finding in findings:
-                self._plan_finding(finding)
+            self._preview_findings(findings)
             return data.copy(), findings
 
         transform_data = data.copy()
@@ -419,8 +431,7 @@ class Transform:
         samples: Dict[str, List[str]] = {}
 
         if dry_run:
-            for f in scan_result.findings:
-                self._plan_finding(f, dataset_name, samples)
+            self._preview_findings(scan_result.findings, dataset_name, samples)
             audit = self._create_audit_report(
                 scan_result, job_name or f"dry_run_{dataset_name}", start_time, samples
             )
