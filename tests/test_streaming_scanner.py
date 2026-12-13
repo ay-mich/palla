@@ -51,3 +51,16 @@ def test_cli_scan_streaming_json_output(tmp_path: Path):
     assert result.exit_code != 0
     # Basic sanity: output should include findings_by_type
     assert "findings_by_type" in result.output
+
+
+def test_streaming_text_uses_named_dataset_for_exceptions(tmp_path):
+    from palla.core.models import Policy, PolicyException
+
+    policy = Policy(
+        exceptions=[PolicyException(dataset="contacts", allow_types=["email"])]
+    )
+    path = tmp_path / "export.txt"
+    path.write_text("user@example.com", encoding="utf-8")
+    scanner = Scanner(policy)
+    assert scanner.scan_file(path).coverage_score == 0.0
+    assert scanner.scan_file(path, dataset_name="contacts").coverage_score == 1.0

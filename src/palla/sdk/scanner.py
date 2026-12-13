@@ -85,7 +85,10 @@ class SDKScanner:
         ]
 
     def scan_file(
-        self, file_path: Union[str, Path], confidence_threshold: float = 0.5
+        self,
+        file_path: Union[str, Path],
+        confidence_threshold: float = 0.5,
+        dataset_name: Optional[str] = None,
     ) -> ScanResult:
         """
         Scan a file for PII.
@@ -93,6 +96,7 @@ class SDKScanner:
         Args:
             file_path: Path to file to scan
             confidence_threshold: Minimum confidence threshold for findings
+            dataset_name: Dataset for policy exceptions, defaults to the file stem.
 
         Returns:
             ScanResult with detected PII
@@ -102,27 +106,29 @@ class SDKScanner:
         if not file_path.exists():
             raise FileNotFoundError(f"File not found: {file_path}")
 
+        if dataset_name is None:
+            dataset_name = file_path.stem
+
         # Load file based on extension
-        if file_path.suffix.lower() == ".csv":
+        if file_path.suffix.lower() in [".csv", ".txt", ".md"]:
             # Use core streaming scanner to avoid loading entire file
-            return self._scanner.scan_file(file_path, confidence_threshold)
+            return self._scanner.scan_file(
+                file_path, confidence_threshold, dataset_name
+            )
         elif file_path.suffix.lower() == ".json":
             if pd is None:
                 raise RuntimeError(
                     "pandas is required to scan JSON files. Install pandas."
                 )
             df = pd.read_json(file_path)
-            return self.scan_dataframe(df, file_path.stem, confidence_threshold)
+            return self.scan_dataframe(df, dataset_name, confidence_threshold)
         elif file_path.suffix.lower() == ".parquet":
             if pd is None:
                 raise RuntimeError(
                     "pandas is required to scan Parquet files. Install pandas."
                 )
             df = pd.read_parquet(file_path)
-            return self.scan_dataframe(df, file_path.stem, confidence_threshold)
-        elif file_path.suffix.lower() in [".txt", ".md"]:
-            # Use core streaming scanner for text files (line-by-line)
-            return self._scanner.scan_file(file_path, confidence_threshold)
+            return self.scan_dataframe(df, dataset_name, confidence_threshold)
         else:
             raise ValueError(f"Unsupported file format: {file_path.suffix}")
 

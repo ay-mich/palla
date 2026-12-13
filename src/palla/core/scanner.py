@@ -101,10 +101,7 @@ class Scanner:
         """Scan a single column for PII."""
         findings: List[Finding] = []
 
-        # Check if column has a specific rule
-        column_rule = self.policy.get_rule_for_column(column)
-        if column_rule and column_rule.override_confidence is not None:
-            threshold = column_rule.override_confidence
+        threshold = self._column_threshold(column, threshold)
 
         # Convert column to string and scan each value
         series = df[column].astype(str)
@@ -120,6 +117,12 @@ class Scanner:
             )
 
         return findings
+
+    def _column_threshold(self, column: str, threshold: float) -> float:
+        rule = self.policy.get_rule_for_column(column)
+        if rule and rule.override_confidence is not None:
+            return rule.override_confidence
+        return threshold
 
     def _resolve_threshold(self, confidence_threshold: Optional[float]) -> float:
         """Use the policy default only when no override was supplied."""
@@ -265,6 +268,7 @@ class Scanner:
         self,
         file_path: Union[str, Path],
         confidence_threshold: Optional[float] = None,
+        dataset_name: Optional[str] = None,
     ) -> ScanResult:
         """
         Stream-scan a text or CSV file without loading it fully into memory.
@@ -285,7 +289,7 @@ class Scanner:
         findings: List[Finding] = []
         total_rows = 0
         total_columns = 1
-        dataset_name = path.stem
+        dataset_name = dataset_name if dataset_name is not None else path.stem
 
         suffix = path.suffix.lower()
         if suffix in [".txt", ".md"]:
@@ -300,6 +304,7 @@ class Scanner:
                 reader = csv.reader(f)
                 headers = next(reader, [])
                 total_columns = len(headers)
+                thresholds: Dict[str, float] = {}
                 for row_idx, row in enumerate(reader):
                     # Track rows processed
                     total_rows += 1
@@ -309,10 +314,14 @@ class Scanner:
                             if col_idx < len(headers)
                             else f"col_{col_idx}"
                         )
+                        if column_name not in thresholds:
+                            thresholds[column_name] = self._column_threshold(
+                                column_name, threshold
+                            )
                         findings.extend(
                             self._scan_value(
                                 cell,
-                                threshold,
+                                thresholds[column_name],
                                 column_name,
                                 row_idx,
                                 {"column_name": column_name},
