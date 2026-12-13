@@ -8,6 +8,7 @@ import pytest
 from palla.core.models import Policy, PolicyException, Rule
 from palla.core.scanner import Scanner
 from palla.detectors.base import BaseDetector
+from palla.sdk.client import PallaClient
 from palla.sdk.scanner import SDKScanner
 
 
@@ -180,3 +181,74 @@ def test_cli_keeps_low_confidence_column_override(
     assert report["scan_metadata"]["dataset_name"] == name
     assert report["scan_metadata"]["coverage_score"] == coverage
     assert len(report["findings"]) == 2
+
+
+def test_sdk_scanner_omitted_threshold_honors_policy_min_confidence(scanner, tmp_path):
+    sdk = SDKScanner(scanner)
+    assert [f["value"] for f in sdk.scan_text("low high")] == ["high"]
+    assert [f["value"] for f in sdk.scan_dictionary({"message": "low high"})] == [
+        "high"
+    ]
+
+    df_result = sdk.scan_dataframe(pd.DataFrame({"message": ["low high"]}))
+    assert [f.value for f in df_result.findings] == ["high"]
+    assert df_result.scan_metadata["confidence_threshold"] == 0.8
+
+    csv_path = tmp_path / "sample.csv"
+    csv_path.write_text("message\nlow high\n", encoding="utf-8")
+    file_result = sdk.scan_file(csv_path)
+    assert [f.value for f in file_result.findings] == ["high"]
+    assert file_result.scan_metadata["confidence_threshold"] == 0.8
+
+    # Explicit 0.0 override still applies across SDK methods
+    assert [f["value"] for f in sdk.scan_text("low high", 0.0)] == ["low", "high"]
+    assert [
+        f.value for f in sdk.scan_file(csv_path, confidence_threshold=0.0).findings
+    ] == ["low", "high"]
+
+
+@pytest.mark.parametrize(
+    ("policy", "expected_types"),
+    [
+        (None, {"email"}),
+        (Policy(thresholds={"min_confidence": 0.99}), set()),
+        (Policy(thresholds={"min_confidence": 0.45}), {"date_of_birth", "email"}),
+    ],
+)
+def test_palla_client_scan_and_transform_text_agree_on_policy_threshold(
+    policy, expected_types, tmp_path
+):
+    client = PallaClient(policy)
+    text = "Born 01/15/1990, email john@example.com"
+
+    scan_findings = client.scan_text(text)
+    _, transform_findings = client.transform_text(text, dry_run=True)
+
+    assert {f["type"] for f in scan_findings} == expected_types
+    assert {f["type"] for f in transform_findings} == expected_types
+    assert [f["original_value"] for f in transform_findings] == [
+        f["value"] for f in scan_findings
+    ]
+
+    # Other PallaClient scan helpers honor policy.thresholds["min_confidence"] too
+    df = pd.DataFrame({"note": [text]})
+    df_result = client.scan_dataframe(df)
+    expected_threshold = 0.65 if policy is None else policy.thresholds["min_confidence"]
+    assert df_result.scan_metadata["confidence_threshold"] == expected_threshold
+    assert {f.type for f in df_result.findings} == expected_types
+
+    csv_path = tmp_path / "records.csv"
+    csv_path.write_text(f"note\n{text}\n", encoding="utf-8")
+    file_result = client.scan_file(csv_path)
+    assert file_result.scan_metadata["confidence_threshold"] == expected_threshold
+    assert {f.type for f in file_result.findings} == expected_types
+
+    quick_summary = client.quick_scan(text)
+    assert set(quick_summary["pii_types"]) == expected_types
+
+    # Explicit 0.0 override still detects below-threshold findings
+    zero_findings = client.scan_text(text, confidence_threshold=0.0)
+    assert {"date_of_birth", "email"}.issubset({f["type"] for f in zero_findings})
+    assert {"date_of_birth", "email"}.issubset(
+        set(client.quick_scan(text, confidence_threshold=0.0)["pii_types"])
+    )
