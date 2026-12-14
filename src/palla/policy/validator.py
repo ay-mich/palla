@@ -299,14 +299,18 @@ class PolicyValidator:
         if action == "mask":
             if "mask_char" in options and not isinstance(options["mask_char"], str):
                 errors.append("mask_char must be a string")
-            if "preserve_first" in options and not isinstance(
-                options["preserve_first"], int
-            ):
-                errors.append("preserve_first must be an integer")
-            if "preserve_last" in options and not isinstance(
-                options["preserve_last"], int
-            ):
-                errors.append("preserve_last must be an integer")
+            if "preserve_first" in options:
+                val = options["preserve_first"]
+                if isinstance(val, bool) or not isinstance(val, int):
+                    errors.append("preserve_first must be an integer")
+                elif val < 0:
+                    errors.append("preserve_first must be non-negative")
+            if "preserve_last" in options:
+                val = options["preserve_last"]
+                if isinstance(val, bool) or not isinstance(val, int):
+                    errors.append("preserve_last must be an integer")
+                elif val < 0:
+                    errors.append("preserve_last must be non-negative")
 
         elif action == "hash":
             valid_algorithms = ["md5", "sha1", "sha256", "sha512"]
@@ -314,17 +318,21 @@ class PolicyValidator:
                 errors.append(
                     f"hash algorithm must be one of: {', '.join(valid_algorithms)}"
                 )
-            if "max_length" in options and not isinstance(options["max_length"], int):
-                errors.append("max_length must be an integer")
+            if "max_length" in options:
+                val = options["max_length"]
+                if isinstance(val, bool) or not isinstance(val, int):
+                    errors.append("max_length must be an integer")
+                elif val <= 0:
+                    errors.append("max_length must be greater than 0")
 
         elif action == "tokenize":
             if "deterministic" in options and not isinstance(
                 options["deterministic"], bool
             ):
                 errors.append("deterministic must be a boolean")
-            if "token_length" in options and not isinstance(
-                options["token_length"], int
-            ):
-                errors.append("token_length must be an integer")
+            if "token_length" in options:
+                val = options["token_length"]
+                if isinstance(val, bool) or not isinstance(val, int):
+                    errors.append("token_length must be an integer")
 
         return errors

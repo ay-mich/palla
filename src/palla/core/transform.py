@@ -184,7 +184,7 @@ class Transform:
 
         action = self._get_action_for_finding(finding)
         transformed_value = self._apply_transformation(
-            finding.value, action, finding.type
+            finding.value, action, finding.type, column=finding.column
         )
         finding.transformed_value = transformed_value
         finding.action_taken = action
@@ -213,10 +213,14 @@ class Transform:
         return self.policy.default_action
 
     def _apply_transformation(
-        self, value: str, action: str, pii_type: str
+        self,
+        value: str,
+        action: str,
+        pii_type: str,
+        column: Optional[str] = None,
     ) -> Optional[str]:
         """Apply transformation using registry and fail closed on errors."""
-        options = self._get_transformation_options(action, pii_type)
+        options = self._get_transformation_options(action, pii_type, column=column)
         try:
             result = self.transform_registry.transform(value, pii_type, action, options)
         except Exception as exc:
@@ -254,12 +258,20 @@ class Transform:
             return text[:start] + rep + text[end:]
         return text.replace(original, rep, 1)
 
-    def _get_transformation_options(self, action: str, pii_type: str) -> Dict[str, Any]:
+    def _get_transformation_options(
+        self, action: str, pii_type: str, column: Optional[str] = None
+    ) -> Dict[str, Any]:
         """Get transformation options from policy rules."""
+        # Column-specific rules take precedence over type-specific rules
+        if column is not None:
+            column_rule = self.policy.get_rule_for_column(column)
+            if column_rule and column_rule.action == action:
+                return dict(column_rule.options) if column_rule.options else {}
+
         # Check type-specific rule for options
         type_rule = self.policy.get_rule_for_type(pii_type)
-        if type_rule and type_rule.options:
-            return type_rule.options
+        if type_rule and type_rule.action == action and type_rule.options:
+            return dict(type_rule.options)
 
         # Return default options
         return {}
