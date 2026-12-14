@@ -26,6 +26,12 @@ class HashTransformer(BaseTransformer):
             algorithm = options.get("algorithm", self.algorithm)
             salt = options.get("salt", self.salt)
             include_prefix = options.get("include_prefix", False)
+            max_length = options.get("max_length")
+
+            if max_length is not None and (
+                isinstance(max_length, bool) or not isinstance(max_length, int)
+            ):
+                raise ValueError("max_length must be an integer")
 
             # Combine value with salt
             salted_value = salt + value
@@ -37,10 +43,14 @@ class HashTransformer(BaseTransformer):
                 hash_obj = hashlib.sha1(salted_value.encode(), usedforsecurity=False)
             elif algorithm == "sha256":
                 hash_obj = hashlib.sha256(salted_value.encode())
+            elif algorithm == "sha512":
+                hash_obj = hashlib.sha512(salted_value.encode())
             else:
                 raise ValueError(f"Unsupported hash algorithm: {algorithm}")
 
             hash_value = hash_obj.hexdigest()
+            if max_length is not None and max_length > 0:
+                hash_value = hash_value[:max_length]
 
             if include_prefix:
                 transformed_value = f"hash_{algorithm}_{hash_value[:8]}"
@@ -57,6 +67,7 @@ class HashTransformer(BaseTransformer):
                     "algorithm": algorithm,
                     "salt_used": bool(salt),
                     "include_prefix": include_prefix,
+                    "max_length": max_length,
                     "hash_length": len(hash_value),
                 },
             )

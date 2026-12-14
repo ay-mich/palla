@@ -262,3 +262,66 @@ def test_dry_runs_preserve_live_token_map():
     _, report = t.transform_text_with_report("existing@example.com", dry_run=True)
     assert report.findings[0].transformed_value == existing
     assert tokenizer.get_token_map() == before
+
+
+def test_column_rule_options_override_type_level_options():
+    policy = Policy(
+        name="column-options-policy",
+        version="1.0",
+        rules=[
+            Rule(
+                match="email",
+                action="mask",
+                options={"mask_char": "*", "preserve_first": 1},
+            ),
+            Rule(
+                columns=["hash_email"],
+                action="hash",
+                options={"algorithm": "sha512", "max_length": 12},
+            ),
+            Rule(
+                columns=["custom_mask_email"],
+                action="mask",
+                options={"mask_char": "#", "preserve_first": 2},
+            ),
+            Rule(
+                columns=["plain_mask_email"],
+                action="mask",
+            ),
+        ],
+        default_action="redact",
+    )
+    t = Transform(policy)
+
+    df = pd.DataFrame(
+        {
+            "email": ["alice@example.com"],
+            "hash_email": ["alice@example.com"],
+            "custom_mask_email": ["alice@example.com"],
+            "plain_mask_email": ["alice@example.com"],
+        }
+    )
+    transformed_df, _ = t.transform_dataframe(df, dataset_name="users")
+
+    # Type-level rule applies to "email" column
+    assert transformed_df.loc[0, "email"] == "a****@example.com"
+    # Column-level hash rule applies sha512 + max_length=12
+    hashed = transformed_df.loc[0, "hash_email"]
+    assert len(hashed) == 12
+    assert all(c in "0123456789abcdef" for c in hashed)
+    # Column-level mask rule overrides type-level mask options
+    assert transformed_df.loc[0, "custom_mask_email"] == "al###@example.com"
+    # Column-level mask rule without options does not inherit type-level preserve_first
+    assert transformed_df.loc[0, "plain_mask_email"] == "*****@example.com"
+
+    # Dict transformation also honors column-rule options via finding.column
+    transformed_dict, _ = t.transform_dict(
+        {
+            "email": "alice@example.com",
+            "hash_email": "alice@example.com",
+            "custom_mask_email": "alice@example.com",
+        }
+    )
+    assert transformed_dict["email"] == "a****@example.com"
+    assert transformed_dict["hash_email"] == hashed
+    assert transformed_dict["custom_mask_email"] == "al###@example.com"

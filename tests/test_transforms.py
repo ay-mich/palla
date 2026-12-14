@@ -85,6 +85,90 @@ class TestMaskTransformer:
             # Original length should be preserved
             assert len(result.transformed_value) == len(value)
 
+    def test_mask_preserve_first_alone_and_with_preserve_last(self):
+        """Test preserve_first with and without preserve_format and preserve_last."""
+        transformer = MaskTransformer()
+
+        # preserve_first alone on unstructured value (preserve_format=False)
+        res_plain = transformer.transform(
+            "Alice Smith", "person", {"preserve_first": 2}
+        )
+        assert res_plain.success is True
+        assert res_plain.transformed_value == "Al*********"
+
+        # preserve_first + preserve_last with preserve_format=False
+        res_both_plain = transformer.transform(
+            "555-123-4567",
+            "phone",
+            {"preserve_format": False, "preserve_first": 3, "preserve_last": 4},
+        )
+        assert res_both_plain.success is True
+        assert res_both_plain.transformed_value == "555*****4567"
+
+        # preserve_first + preserve_format + default preserve_last=4 on phone
+        res_phone = transformer.transform(
+            "555-123-4567", "phone", {"preserve_first": 3}
+        )
+        assert res_phone.success is True
+        assert res_phone.transformed_value == "555-***-4567"
+
+        # preserve_first on email preserves domain and first N chars of local part
+        res_email = transformer.transform(
+            "alice.smith@example.com", "email", {"preserve_first": 2}
+        )
+        assert res_email.success is True
+        assert res_email.transformed_value == "al*********@example.com"
+
+        # preserve_first + preserve_last on email local part
+        res_email_both = transformer.transform(
+            "alice.smith@example.com",
+            "email",
+            {"preserve_first": 2, "preserve_last": 2},
+        )
+        assert res_email_both.success is True
+        assert res_email_both.transformed_value == "al*******th@example.com"
+
+    def test_mask_preserve_overlap_guard(self):
+        """Test that preserve_first + preserve_last never overlap or leak full PII."""
+        transformer = MaskTransformer()
+
+        # preserve_first + preserve_last >= length falls back to full masking
+        res_plain = transformer.transform(
+            "123456",
+            "custom",
+            {"preserve_format": False, "preserve_first": 4, "preserve_last": 4},
+        )
+        assert res_plain.success is True
+        assert res_plain.transformed_value == "******"
+
+        # With preserve_format=True, check alphanumeric count boundary (3 + 3 == 6)
+        res_fmt = transformer.transform(
+            "123-456",
+            "custom",
+            {"preserve_format": True, "preserve_first": 3, "preserve_last": 3},
+        )
+        assert res_fmt.success is True
+        assert res_fmt.transformed_value == "***-***"
+
+        # Email local part too short for preserve_first does not leak local part
+        res_email = transformer.transform(
+            "ab@example.com", "email", {"preserve_first": 2}
+        )
+        assert res_email.success is True
+        assert res_email.transformed_value == "**@example.com"
+
+    def test_mask_invalid_preserve_options(self):
+        """Test that non-integer, boolean, or negative preserve counts fail cleanly."""
+        transformer = MaskTransformer()
+        for bad_opts in (
+            {"preserve_first": -1},
+            {"preserve_last": -2},
+            {"preserve_first": True},
+            {"preserve_last": "2"},
+        ):
+            result = transformer.transform("secret123", "custom", bad_opts)
+            assert result.success is False
+
 
 class TestHashTransformer:
     """Test hash transformer."""
@@ -132,7 +216,7 @@ class TestHashTransformer:
 
     def test_hash_algorithm_selection(self):
         """Test different hash algorithms."""
-        algorithms = ["sha256", "sha1", "md5"]
+        algorithms = ["sha512", "sha256", "sha1", "md5"]
         value = "test@example.com"
 
         results = {}
@@ -144,6 +228,37 @@ class TestHashTransformer:
 
         # All should be different
         assert len(set(results.values())) == len(algorithms)
+        assert len(results["sha512"]) == 128
+
+    def test_hash_sha512_and_max_length_options(self):
+        """Test sha512 and max_length options via transform()."""
+        transformer = HashTransformer()
+        value = "test@example.com"
+
+        full = transformer.transform(value, "email", {"algorithm": "sha512"})
+        assert full.success is True
+        assert len(full.transformed_value) == 128
+
+        truncated = transformer.transform(
+            value, "email", {"algorithm": "sha512", "max_length": 16}
+        )
+        assert truncated.success is True
+        assert len(truncated.transformed_value) == 16
+        assert truncated.transformed_value == full.transformed_value[:16]
+        assert truncated.metadata["hash_length"] == 16
+
+        # max_length <= 0 does not truncate to empty string
+        non_pos = transformer.transform(
+            value, "email", {"algorithm": "sha512", "max_length": 0}
+        )
+        assert non_pos.success is True
+        assert non_pos.transformed_value == full.transformed_value
+
+        # Invalid max_length type fails cleanly
+        invalid = transformer.transform(
+            value, "email", {"algorithm": "sha256", "max_length": True}
+        )
+        assert invalid.success is False
 
 
 class TestTokenizeTransformer:
