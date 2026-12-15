@@ -24,9 +24,10 @@ class TestMaskTransformer:
         assert result.success is True
         assert result.transformation_type == "mask"
         assert result.original_value == "test@example.com"
-        # Should preserve some structure
-        assert "@" in result.transformed_value
-        assert "example.com" in result.transformed_value
+        # Should preserve domain structure while masking the local part
+        local_part, domain = result.transformed_value.split("@", 1)
+        assert "*" in local_part
+        assert domain == "example.com"
 
     def test_mask_with_custom_char(self):
         """Test masking with custom character."""
