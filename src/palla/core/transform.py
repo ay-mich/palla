@@ -62,6 +62,17 @@ class Transform:
 
         # First scan for PII
         scan_result = self.scanner.scan_dataframe(df, dataset_name)
+        cell_map: Dict[tuple[int, str], List[Finding]] = {}
+        for f in scan_result.findings:
+            cell_map.setdefault((f.row_index, f.column), []).append(f)
+
+        resolved_findings: List[Finding] = []
+        for key, cell_findings in cell_map.items():
+            resolved = self._resolve_overlapping_findings(cell_findings)
+            cell_map[key] = resolved
+            resolved_findings.extend(resolved)
+        scan_result.findings = resolved_findings
+
         samples: Dict[str, List[str]] = {}
 
         if dry_run:
@@ -118,10 +129,6 @@ class Transform:
                     "palla.transform: skipping pre-cast for columns due to error: %s",
                     e,
                 )
-
-        cell_map: Dict[tuple[int, str], List[Finding]] = {}
-        for f in scan_result.findings:
-            cell_map.setdefault((f.row_index, f.column), []).append(f)
 
         for (row_idx, column), cell_findings in cell_map.items():
             col_idx = df_transform.columns.get_loc(column)
@@ -248,6 +255,43 @@ class Transform:
         return "[transformed]"
 
     @staticmethod
+    def _spans_overlap(a: tuple[int, int], b: tuple[int, int]) -> bool:
+        """Return True when two half-open spans [start, end) overlap."""
+        if a == b:
+            return True
+        return a[0] < b[1] and b[0] < a[1]
+
+    @classmethod
+    def _resolve_overlapping_findings(cls, findings: List[Finding]) -> List[Finding]:
+        """
+        Resolve overlapping spans deterministically before replacement.
+
+        Priority: higher confidence, then longer span, then earlier start.
+        """
+        if len(findings) <= 1:
+            return list(findings)
+
+        indexed = list(enumerate(findings))
+        prioritized = sorted(
+            indexed,
+            key=lambda item: (
+                -item[1].confidence,
+                -(item[1].span[1] - item[1].span[0]),
+                item[1].span[0],
+                item[0],
+            ),
+        )
+        accepted: List[Finding] = []
+        accepted_indices: set[int] = set()
+        for idx, candidate in prioritized:
+            if any(cls._spans_overlap(candidate.span, kept.span) for kept in accepted):
+                continue
+            accepted.append(candidate)
+            accepted_indices.add(idx)
+
+        return [f for idx, f in indexed if idx in accepted_indices]
+
+    @staticmethod
     def _replace_span(
         text: str, span: tuple[int, int], original: str, replacement: Optional[str]
     ) -> str:
@@ -360,7 +404,7 @@ class Transform:
         Returns:
             Tuple of (transformed_text, findings)
         """
-        findings = self.scanner.scan_text(text)
+        findings = self._resolve_overlapping_findings(self.scanner.scan_text(text))
 
         if dry_run:
             self._preview_findings(findings)
@@ -399,16 +443,22 @@ class Transform:
         """
         findings = self.scanner.scan_dict(data)
 
-        if dry_run:
-            self._preview_findings(findings)
-            return data.copy(), findings
-
-        transform_data = data.copy()
-
         key_map: Dict[str, List[Finding]] = {}
         for finding in findings:
-            if finding.column in transform_data:
+            if finding.column in data:
                 key_map.setdefault(finding.column, []).append(finding)
+
+        resolved_findings: List[Finding] = []
+        for key, key_findings in key_map.items():
+            resolved = self._resolve_overlapping_findings(key_findings)
+            key_map[key] = resolved
+            resolved_findings.extend(resolved)
+
+        if dry_run:
+            self._preview_findings(resolved_findings)
+            return data.copy(), resolved_findings
+
+        transform_data = data.copy()
 
         for key, key_findings in key_map.items():
             value_text = str(transform_data[key])
@@ -428,7 +478,7 @@ class Transform:
             else:
                 transform_data[key] = value_text
 
-        return transform_data, findings
+        return transform_data, resolved_findings
 
     def transform_text_with_report(
         self,
@@ -440,6 +490,7 @@ class Transform:
         """Transform text and produce an AuditReport."""
         start_time = time.time()
         scan_result = self.scanner.scan_text_result(text, dataset_name)
+        scan_result.findings = self._resolve_overlapping_findings(scan_result.findings)
         samples: Dict[str, List[str]] = {}
 
         if dry_run:

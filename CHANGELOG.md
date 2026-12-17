@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Resolve overlapping, nested, and duplicate detector spans deterministically (by confidence, span length, then start offset) in `Transform` before applying replacements (#119).
 - Compute `palla scan` JSON `summary` and `findings_by_type` strictly from filtered findings and hide raw finding values in `--format table` output unless `--show-samples` is passed (#121).
 - Compute `Policy._compute_hash()` from canonical serialized `model_dump(exclude={"policy_hash"})` and refresh `policy.policy_hash` across `SDKPolicy` mutations and `SDKPolicy.clone()` (#120).
 - Honor column-rule `options` in `Transform._get_transformation_options` / `_apply_transformation`, add `sha512` and `max_length` support in `HashTransformer`, and implement `preserve_first` with an overlap guard in `MaskTransformer` (#118).
