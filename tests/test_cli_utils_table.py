@@ -13,4 +13,18 @@ def test_format_findings_table_contains_headers_and_values():
     ]
     table = format_findings_table(findings)
     assert "Type" in table and "Context" in table
+    assert "Value" not in table
     assert "email" in table and "phone" in table
+    assert "a@example.com" not in table
+    assert "555-111-2222" not in table
+
+
+def test_format_findings_table_show_samples_includes_values():
+    findings = [
+        Finding("email", "a@example.com", (0, 5), "email", 0, 0.9, "e"),
+        Finding("phone", "555-111-2222", (0, 5), "phone", 1, 0.8, "e"),
+    ]
+    table = format_findings_table(findings, show_samples=True)
+    assert "Value" in table
+    assert "a@example.com" in table
+    assert "555-111-2222" in table

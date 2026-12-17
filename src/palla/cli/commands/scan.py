@@ -108,7 +108,21 @@ def scan_command(
             if confidence_threshold is None
             else confidence_threshold,
         )
-        by_type = {k: len(v) for k, v in scan_result.get_findings_by_type().items()}
+        by_type: dict[str, int] = {}
+        for finding in filtered_findings:
+            by_type[finding.type] = by_type.get(finding.type, 0) + 1
+        summary = {
+            "total_findings": len(filtered_findings),
+            "unique_types": len(by_type),
+            "affected_columns": len({f.column for f in filtered_findings}),
+            "high_confidence": len(
+                [f for f in filtered_findings if f.confidence >= 0.8]
+            ),
+            "medium_confidence": len(
+                [f for f in filtered_findings if 0.5 <= f.confidence < 0.8]
+            ),
+            "low_confidence": len([f for f in filtered_findings if f.confidence < 0.5]),
+        }
         output_data = {
             "scan_metadata": {
                 "input_file": str(input_file),
@@ -120,7 +134,7 @@ def scan_command(
                 "policy_name": policy.name,
                 "policy_version": policy.version,
             },
-            "summary": scan_result.get_summary_stats(),
+            "summary": summary,
             "findings_by_type": by_type,
             "findings": [],
         }
@@ -166,7 +180,9 @@ def scan_command(
                         writer.writerow(row)
             elif output_format == "table":
                 # Table output to file as plain text
-                table_text = format_findings_table(filtered_findings)
+                table_text = format_findings_table(
+                    filtered_findings, show_samples=show_samples
+                )
                 with open(output, "w", encoding="utf-8") as f:
                     f.write(table_text + "\n")
             click.echo(f"Scan results saved to: {output}")
@@ -192,7 +208,9 @@ def scan_command(
                         row.append(item.get("value", ""))
                     writer.writerow(row)
             else:  # table
-                click.echo(format_findings_table(filtered_findings))
+                click.echo(
+                    format_findings_table(filtered_findings, show_samples=show_samples)
+                )
 
         # Exit with appropriate code
         if filtered_findings:

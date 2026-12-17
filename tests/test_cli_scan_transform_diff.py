@@ -160,3 +160,68 @@ def test_cli_scan_honors_policy_min_confidence_and_explicit_override(tmp_path: P
     assert {"date_of_birth", "email"}.issubset(
         {f["type"] for f in override_out["findings"]}
     )
+
+
+def test_cli_scan_summary_and_findings_by_type_match_filtered_findings(tmp_path: Path):
+    from collections import Counter
+
+    csv_path = tmp_path / "records.csv"
+    csv_path.write_text(
+        "note\nBorn 01/15/1990 email john@example.com\n", encoding="utf-8"
+    )
+    json_path = tmp_path / "records.json"
+    json_path.write_text(
+        json.dumps([{"note": "Born 01/15/1990 email john@example.com"}]),
+        encoding="utf-8",
+    )
+
+    runner = CliRunner()
+    for target in (csv_path, json_path):
+        for threshold in ("0.0", "0.8"):
+            res = runner.invoke(
+                cli,
+                [
+                    "scan",
+                    str(target),
+                    "--format",
+                    "json",
+                    "--confidence-threshold",
+                    threshold,
+                ],
+            )
+            assert res.exit_code == 1
+            out = json.loads(res.stdout)
+            findings = out["findings"]
+            assert out["summary"]["total_findings"] == len(findings)
+            assert sum(out["findings_by_type"].values()) == len(findings)
+            assert out["findings_by_type"] == dict(Counter(f["type"] for f in findings))
+
+
+def test_cli_scan_table_hides_samples_unless_requested(tmp_path: Path):
+    csv_path = tmp_path / "contacts.csv"
+    csv_path.write_text("email\njohn@example.com\n", encoding="utf-8")
+    table_file = tmp_path / "scan.txt"
+
+    runner = CliRunner()
+
+    hidden_stdout = runner.invoke(cli, ["scan", str(csv_path), "--format", "table"])
+    assert hidden_stdout.exit_code == 1
+    assert "email" in hidden_stdout.stdout
+    assert "Value" not in hidden_stdout.stdout
+    assert "john@example.com" not in hidden_stdout.stdout
+
+    hidden_file = runner.invoke(
+        cli,
+        ["scan", str(csv_path), "--format", "table", "-o", str(table_file)],
+    )
+    assert hidden_file.exit_code == 1
+    hidden_text = table_file.read_text(encoding="utf-8")
+    assert "Value" not in hidden_text
+    assert "john@example.com" not in hidden_text
+
+    shown_stdout = runner.invoke(
+        cli, ["scan", str(csv_path), "--format", "table", "--show-samples"]
+    )
+    assert shown_stdout.exit_code == 1
+    assert "Value" in shown_stdout.stdout
+    assert "john@example.com" in shown_stdout.stdout
