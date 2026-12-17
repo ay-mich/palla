@@ -138,13 +138,16 @@ def save_scan_results(
         raise click.ClickException(f"Error saving results to {output_path}: {str(e)}")
 
 
-def format_findings_table(findings: List[Finding]) -> str:
+def format_findings_table(findings: List[Finding], show_samples: bool = False) -> str:
     """Format findings as a table for display."""
     if not findings:
         return "No PII findings detected."
 
     # Create table data
-    headers = ["Type", "Value", "Confidence", "Position", "Context"]
+    if show_samples:
+        headers = ["Type", "Value", "Confidence", "Position", "Context"]
+    else:
+        headers = ["Type", "Confidence", "Position", "Context"]
     rows = []
 
     for finding in findings:
@@ -153,17 +156,18 @@ def format_findings_table(findings: List[Finding]) -> str:
             if len(finding.evidence) > 50
             else finding.evidence
         )
-        rows.append(
-            [
-                finding.type,
-                finding.value[:20] + "..."
-                if len(finding.value) > 20
-                else finding.value,
-                f"{finding.confidence:.2f}",
-                f"{finding.span[0]}-{finding.span[1]}",
-                context,
-            ]
-        )
+        row = [
+            finding.type,
+            f"{finding.confidence:.2f}",
+            f"{finding.span[0]}-{finding.span[1]}",
+            context,
+        ]
+        if show_samples:
+            sample = (
+                finding.value[:20] + "..." if len(finding.value) > 20 else finding.value
+            )
+            row.insert(1, sample)
+        rows.append(row)
 
     # Calculate column widths
     col_widths = [len(header) for header in headers]

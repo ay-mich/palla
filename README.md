@@ -121,7 +121,7 @@ palla policy validate new_policy.yaml
 
 ### Handling scan and audit output
 
-Scan tables and diffs can show original values. Use `palla scan --format json` or `--format csv` without `--show-samples` to omit sample values from scan findings. The default transform policy includes original and transformed samples in audit JSON, including reports requested with `--dry-run`. Preview tokens are temporary and may differ from tokens generated later. Set `reporting.store_samples: 0` in your policy to omit those samples and use `palla --policy policy.yaml transform ...` to apply it. Review generated files before sharing them.
+Scan output (`table`, `json`, and `csv`) omits sample values by default unless `--show-samples` is passed; `palla diff` can still display original values. The default transform policy includes original and transformed samples in audit JSON, including reports requested with `--dry-run`. Preview tokens are temporary and may differ from tokens generated later. Set `reporting.store_samples: 0` in your policy to omit those samples and use `palla --policy policy.yaml transform ...` to apply it. Review generated files before sharing them.
 
 ### Python SDK / Core
 
