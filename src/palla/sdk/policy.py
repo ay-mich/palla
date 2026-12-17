@@ -93,10 +93,15 @@ class SDKPolicy:
             }
         return None
 
+    def _refresh_hash(self) -> None:
+        """Recompute policy hash after in-place mutations."""
+        self._policy.policy_hash = self._policy._compute_hash()
+
     def add_rule(self, rule_data: Dict[str, Any]) -> int:
         """Add a new rule (dict must match core Rule fields). Returns new rule id."""
         rule = Rule(**rule_data)
         self._policy.rules.append(rule)
+        self._refresh_hash()
         return len(self._policy.rules) - 1
 
     def remove_rule(self, rule_id: int) -> bool:
@@ -111,6 +116,7 @@ class SDKPolicy:
         """
         if 0 <= rule_id < len(self._policy.rules):
             del self._policy.rules[rule_id]
+            self._refresh_hash()
             return True
         return False
 
@@ -130,6 +136,7 @@ class SDKPolicy:
             for key, value in kwargs.items():
                 if hasattr(rule, key):
                     setattr(rule, key, value)
+            self._refresh_hash()
             return True
         return False
 
@@ -160,6 +167,7 @@ class SDKPolicy:
             dataset=dataset, allow_types=allow_types, conditions=conditions or {}
         )
         self._policy.exceptions.append(exception)
+        self._refresh_hash()
 
     def remove_exception(self, index: int) -> bool:
         """
@@ -173,6 +181,7 @@ class SDKPolicy:
         """
         if 0 <= index < len(self._policy.exceptions):
             del self._policy.exceptions[index]
+            self._refresh_hash()
             return True
         return False
 
@@ -184,6 +193,7 @@ class SDKPolicy:
             action: Default action (redact, mask, hash, etc.)
         """
         self._policy.default_action = action
+        self._refresh_hash()
 
     def update_reporting_config(self, **kwargs) -> None:
         """
@@ -195,6 +205,7 @@ class SDKPolicy:
         for key, value in kwargs.items():
             if key in self._policy.reporting:
                 self._policy.reporting[key] = value
+        self._refresh_hash()
 
     def validate(self) -> Dict[str, Any]:
         """
@@ -231,8 +242,8 @@ class SDKPolicy:
         Returns:
             New SDKPolicy instance with copied policy
         """
-        # Create a deep copy of the policy
-        policy_dict = self._policy.model_dump()
+        # Create a deep copy of the policy without carrying over the stale hash
+        policy_dict = self._policy.model_dump(exclude={"policy_hash"})
 
         if new_name:
             policy_dict["name"] = new_name

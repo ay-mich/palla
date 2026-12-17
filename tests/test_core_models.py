@@ -166,6 +166,181 @@ class TestPolicy:
         assert policy.get_rule_for_type("ssn") is None
         assert policy.get_rule_for_column("unknown_column") is None
 
+    def test_policy_hash_reflects_full_policy_content(self):
+        """Identical policies share a hash while any content change alters it."""
+        from palla.core.models import PolicyException
+
+        base = Policy(
+            name="audit_policy",
+            version="1.0",
+            rules=[
+                Rule(
+                    match="email",
+                    action="mask",
+                    options={"mask_char": "*", "preserve_last": 4},
+                )
+            ],
+            exceptions=[
+                PolicyException(
+                    dataset="staging",
+                    allow_types=["email"],
+                    conditions={"env": "dev"},
+                )
+            ],
+            reporting={"formats": ["json"], "store_samples": 3},
+        )
+        identical = Policy(
+            name="audit_policy",
+            version="1.0",
+            rules=[
+                Rule(
+                    match="email",
+                    action="mask",
+                    options={"preserve_last": 4, "mask_char": "*"},
+                )
+            ],
+            exceptions=[
+                PolicyException(
+                    dataset="staging",
+                    allow_types=["email"],
+                    conditions={"env": "dev"},
+                )
+            ],
+            reporting={"store_samples": 3, "formats": ["json"]},
+        )
+        assert base.policy_hash == identical.policy_hash
+
+        # Changing rule action
+        diff_action = Policy(
+            name="audit_policy",
+            version="1.0",
+            rules=[
+                Rule(
+                    match="email",
+                    action="hash",
+                    options={"mask_char": "*", "preserve_last": 4},
+                )
+            ],
+            exceptions=[
+                PolicyException(
+                    dataset="staging",
+                    allow_types=["email"],
+                    conditions={"env": "dev"},
+                )
+            ],
+            reporting={"formats": ["json"], "store_samples": 3},
+        )
+        assert diff_action.policy_hash != base.policy_hash
+
+        # Changing rule option
+        diff_option = Policy(
+            name="audit_policy",
+            version="1.0",
+            rules=[
+                Rule(
+                    match="email",
+                    action="mask",
+                    options={"mask_char": "#", "preserve_last": 4},
+                )
+            ],
+            exceptions=[
+                PolicyException(
+                    dataset="staging",
+                    allow_types=["email"],
+                    conditions={"env": "dev"},
+                )
+            ],
+            reporting={"formats": ["json"], "store_samples": 3},
+        )
+        assert diff_option.policy_hash != base.policy_hash
+
+        # Changing rule match vs column list
+        diff_match = Policy(
+            name="audit_policy",
+            version="1.0",
+            rules=[
+                Rule(
+                    match="phone",
+                    action="mask",
+                    options={"mask_char": "*", "preserve_last": 4},
+                )
+            ],
+            exceptions=[
+                PolicyException(
+                    dataset="staging",
+                    allow_types=["email"],
+                    conditions={"env": "dev"},
+                )
+            ],
+            reporting={"formats": ["json"], "store_samples": 3},
+        )
+        assert diff_match.policy_hash != base.policy_hash
+
+        diff_columns = Policy(
+            name="audit_policy",
+            version="1.0",
+            rules=[
+                Rule(
+                    columns=["contact_email"],
+                    action="mask",
+                    options={"mask_char": "*", "preserve_last": 4},
+                )
+            ],
+            exceptions=[
+                PolicyException(
+                    dataset="staging",
+                    allow_types=["email"],
+                    conditions={"env": "dev"},
+                )
+            ],
+            reporting={"formats": ["json"], "store_samples": 3},
+        )
+        assert diff_columns.policy_hash != base.policy_hash
+
+        # Changing exception
+        diff_exception = Policy(
+            name="audit_policy",
+            version="1.0",
+            rules=[
+                Rule(
+                    match="email",
+                    action="mask",
+                    options={"mask_char": "*", "preserve_last": 4},
+                )
+            ],
+            exceptions=[
+                PolicyException(
+                    dataset="prod",
+                    allow_types=["email"],
+                    conditions={"env": "dev"},
+                )
+            ],
+            reporting={"formats": ["json"], "store_samples": 3},
+        )
+        assert diff_exception.policy_hash != base.policy_hash
+
+        # Changing reporting config
+        diff_reporting = Policy(
+            name="audit_policy",
+            version="1.0",
+            rules=[
+                Rule(
+                    match="email",
+                    action="mask",
+                    options={"mask_char": "*", "preserve_last": 4},
+                )
+            ],
+            exceptions=[
+                PolicyException(
+                    dataset="staging",
+                    allow_types=["email"],
+                    conditions={"env": "dev"},
+                )
+            ],
+            reporting={"formats": ["json", "html"], "store_samples": 3},
+        )
+        assert diff_reporting.policy_hash != base.policy_hash
+
 
 class TestScanResult:
     """Test ScanResult model."""

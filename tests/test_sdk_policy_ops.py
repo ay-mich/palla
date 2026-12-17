@@ -56,3 +56,49 @@ def test_sdkpolicy_validate_and_config():
     # Validator runs on current policy model_dump
     res = sdk.validate()
     assert res["is_valid"] is True
+
+
+def test_sdkpolicy_mutations_and_clone_refresh_policy_hash():
+    sdk = SDKPolicy(create_default_policy())
+    initial_hash = sdk.get_info()["policy_hash"]
+
+    # add_rule refreshes hash
+    rid = sdk.add_rule({"match": "credit_card", "action": "mask"})
+    after_add_rule = sdk.get_info()["policy_hash"]
+    assert after_add_rule != initial_hash
+
+    # update_rule refreshes hash
+    assert sdk.update_rule(rid, action="redact") is True
+    after_update_rule = sdk.get_info()["policy_hash"]
+    assert after_update_rule != after_add_rule
+
+    # remove_rule restores original hash
+    assert sdk.remove_rule(rid) is True
+    assert sdk.get_info()["policy_hash"] == initial_hash
+
+    # add_exception and remove_exception refresh hash
+    sdk.add_exception("synthetic_ds", ["email"])
+    after_add_exc = sdk.get_info()["policy_hash"]
+    assert after_add_exc != initial_hash
+    assert sdk.remove_exception(0) is True
+    assert sdk.get_info()["policy_hash"] == initial_hash
+
+    # set_default_action refreshes hash
+    sdk.set_default_action("redact")
+    after_default_action = sdk.get_info()["policy_hash"]
+    assert after_default_action != initial_hash
+
+    # update_reporting_config refreshes hash
+    sdk.update_reporting_config(output_dir="custom_reports")
+    after_reporting = sdk.get_info()["policy_hash"]
+    assert after_reporting != after_default_action
+
+    # clone() preserves hash when unchanged and updates it when renamed
+    same_clone = sdk.clone()
+    assert same_clone.get_info()["policy_hash"] == after_reporting
+
+    renamed_clone = sdk.clone(new_name="renamed_policy")
+    assert renamed_clone.get_info()["policy_hash"] != after_reporting
+    assert (
+        renamed_clone.get_info()["policy_hash"] == renamed_clone._policy._compute_hash()
+    )

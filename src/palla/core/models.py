@@ -8,6 +8,7 @@ including policies, findings, scan results, and audit reports.
 from __future__ import annotations
 
 import hashlib
+import json
 from dataclasses import dataclass, field, asdict
 from datetime import datetime
 from enum import Enum
@@ -138,12 +139,11 @@ class Policy:
 
     def _compute_hash(self) -> str:
         """Compute SHA-256 hash of policy content for audit trails."""
-        # Create a deterministic string representation
-        content = f"{self.version}|{sorted(self.locale_packs)}|{self.default_action}"
-        content += f"|{sorted(self.thresholds.items())}"
-        content += f"|{len(self.rules)}|{len(self.exceptions)}"
-
-        return hashlib.sha256(content.encode()).hexdigest()[:16]
+        payload = self.model_dump(exclude={"policy_hash"})
+        canonical = json.dumps(
+            payload, sort_keys=True, separators=(",", ":"), default=str
+        )
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
 
     def get_rule_for_column(self, column: str) -> Optional[Rule]:
         """Get the most specific rule for a column."""
