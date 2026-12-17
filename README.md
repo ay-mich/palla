@@ -36,6 +36,35 @@ text, findings = PallaClient().transform_text("Contact alice@example.com.")
 print(text)  # Contact *****@example.com.
 ```
 
+### Install the standalone CLI or migrate from nopii
+
+For a standalone command with CSV transformation support, use uv and Python 3.12 or newer.
+
+```bash
+uv tool install --python 3.12 "palla[pandas]"
+palla --version
+palla --help
+```
+
+Palla 0.2.0 changed the distribution name. Running `uv tool upgrade nopii` keeps
+the old distribution. You can install both tools during the transition.
+
+1. Replace `nopii` and `no-pii` in scripts and scheduled jobs with `palla`.
+   Update dependency files, imports and `NoPIIClient` references to use
+   `palla` and `PallaClient`. Install the package separately in each Python
+   project that imports it. The uv tool environment is isolated.
+2. Review any policies in `~/.nopii`. The default directory is now
+   `~/.palla`. Keep a backup and copy only the configuration you use, or
+   pass an explicit policy with `palla --policy /path/to/policy.yml scan data.csv`.
+3. Test the commands below with synthetic data and verify the output before
+   switching automation. After verifying a uv tool migration, run
+   `uv tool uninstall nopii`. For a pip installation, use
+   `python -m pip uninstall nopii` in the old environment instead.
+
+If you installed an editable checkout and moved its directory, reinstall
+from its current path with `uv tool install --reinstall --editable "/path/to/palla[pandas]"`.
+For subsequent published releases, use `uv tool upgrade palla` for a registry install.
+
 ## What you can build with it
 
 - **File and DataFrame workflows.** Stream CSV and text scans, or use pandas for column-based processing and additional tabular formats.
@@ -92,7 +121,7 @@ palla policy validate new_policy.yaml
 
 ### Handling scan and audit output
 
-Scan tables and diffs can show original values. Use `palla scan --format json` or `--format csv` without `--show-samples` to omit sample values from scan findings. The default transform policy includes original and transformed samples in audit JSON, including reports requested with `--dry-run`. Preview tokens are temporary and may differ from tokens generated later. Set `reporting.store_samples: 0` in your policy to omit those samples and use `palla --policy policy.yaml transform ...` to apply it. Review generated files before sharing them.
+Scan output (`table`, `json`, and `csv`) omits sample values by default unless `--show-samples` is passed; `palla diff` can still display original values. The default transform policy includes original and transformed samples in audit JSON, including reports requested with `--dry-run`. Preview tokens are temporary and may differ from tokens generated later. Set `reporting.store_samples: 0` in your policy to omit those samples and use `palla --policy policy.yaml transform ...` to apply it. Review generated files before sharing them.
 
 ### Python SDK / Core
 
