@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add opt-in `--ci` flag to `palla scan` returning exit code `0` for clean scans, `1` when PII findings are detected, and `2` for scan, IO, format, or policy load errors while keeping default exit codes unchanged (#123).
+
 ### Fixed
 
 - Resolve overlapping, nested, and duplicate detector spans deterministically (by confidence, span length, then start offset) in `Transform` before applying replacements (#119).

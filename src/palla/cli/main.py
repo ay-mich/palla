@@ -48,8 +48,11 @@ def cli(ctx, policy, verbose):
             if verbose:
                 click.echo(f"Loaded policy from: {policy}")
         except Exception as e:
-            click.echo(f"Error loading policy: {e}", err=True)
-            sys.exit(1)
+            if ctx.invoked_subcommand == "scan":
+                ctx.obj["policy_error"] = e
+            else:
+                click.echo(f"Error loading policy: {e}", err=True)
+                sys.exit(1)
     else:
         # Use default policy
         ctx.obj["policy"] = create_default_policy()

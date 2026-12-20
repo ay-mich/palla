@@ -225,3 +225,54 @@ def test_cli_scan_table_hides_samples_unless_requested(tmp_path: Path):
     assert shown_stdout.exit_code == 1
     assert "Value" in shown_stdout.stdout
     assert "john@example.com" in shown_stdout.stdout
+
+
+def test_cli_scan_ci_mode_and_default_exit_codes(tmp_path: Path):
+    clean_csv = tmp_path / "clean.csv"
+    clean_csv.write_text("note\nhello world\n", encoding="utf-8")
+
+    pii_csv = tmp_path / "pii.csv"
+    pii_csv.write_text("email\njohn@example.com\n", encoding="utf-8")
+
+    unsupported_file = tmp_path / "notes.xyz"
+    unsupported_file.write_text("hello", encoding="utf-8")
+
+    bad_json = tmp_path / "broken.json"
+    bad_json.write_text("{not valid json", encoding="utf-8")
+
+    bad_policy = tmp_path / "bad_policy.yaml"
+    bad_policy.write_text("default_action: [unclosed\n", encoding="utf-8")
+
+    missing_parent_output = tmp_path / "missing_dir" / "out.json"
+
+    runner = CliRunner()
+
+    # Clean scan exits 0 in both default and --ci modes
+    assert runner.invoke(cli, ["scan", str(clean_csv)]).exit_code == 0
+    assert runner.invoke(cli, ["scan", str(clean_csv), "--ci"]).exit_code == 0
+
+    # Findings exit 1 in both default and --ci modes
+    assert runner.invoke(cli, ["scan", str(pii_csv)]).exit_code == 1
+    assert runner.invoke(cli, ["scan", str(pii_csv), "--ci"]).exit_code == 1
+
+    # Format, IO, and policy errors stay exit 1 by default and exit 2 with --ci
+    error_invocations = [
+        ["scan", str(unsupported_file)],
+        ["scan", str(bad_json)],
+        ["scan", str(clean_csv), "-o", str(missing_parent_output)],
+        ["--policy", str(bad_policy), "scan", str(clean_csv)],
+    ]
+    for args in error_invocations:
+        default_res = runner.invoke(cli, args)
+        assert default_res.exit_code == 1
+
+        ci_res = runner.invoke(cli, [*args, "--ci"])
+        assert ci_res.exit_code == 2
+
+    # Non-scan commands still fail with exit 1 on invalid --policy
+    transform_out = tmp_path / "out.csv"
+    transform_res = runner.invoke(
+        cli,
+        ["--policy", str(bad_policy), "transform", str(clean_csv), str(transform_out)],
+    )
+    assert transform_res.exit_code == 1
