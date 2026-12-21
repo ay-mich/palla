@@ -1,5 +1,5 @@
 # Makefile for palla package development
-.PHONY: help install deps deps-dev test lint format type-check security pre-commit build clean ci
+.PHONY: help install deps deps-dev test lint format type-check security pre-commit build smoke-wheel clean ci
 
 help: ## Show available commands
 	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z_-]+:.*?## / {printf "  %-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -43,9 +43,12 @@ pre-commit: ## Install and run pre-commit
 build: ## Build the package
 	uv build
 
+smoke-wheel: build ## Smoke-test base and [pandas] wheels in fresh virtual environments
+	uv run python tools/smoke_wheel.py
+
 # Clean
 clean: ## Clean build artifacts
 	rm -rf build/ dist/ *.egg-info/ src/*.egg-info/ .pytest_cache/ htmlcov/ .mypy_cache/ .ruff_cache/
 
 # CI
-ci: deps deps-dev lint type-check security test build ## Run full CI pipeline
+ci: deps deps-dev lint type-check security test build smoke-wheel ## Run full CI pipeline

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add `tools/smoke_wheel.py`, `make smoke-wheel`, and a CI check to install built base and `[pandas]` wheels into fresh virtual environments and verify offline README Python and CLI flows (#124).
 - Add opt-in `--ci` flag to `palla scan` returning exit code `0` for clean scans, `1` when PII findings are detected, and `2` for scan, IO, format, or policy load errors while keeping default exit codes unchanged (#123).
 
 ### Fixed

@@ -12,6 +12,7 @@ on:
       - "uv.lock"
       - "README.md"
       - "Makefile"
+      - "tools/**"
       - ".github/workflows/ci.yml"
   pull_request:
     branches: [main]
@@ -53,3 +54,6 @@ jobs:
       - name: Build package
         run: |
           uv build
+      - name: Smoke test built wheel
+        run: |
+          uv run --no-sync python tools/smoke_wheel.py
