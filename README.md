@@ -117,7 +117,18 @@ palla policy validate new_policy.yaml
 
 `palla scan` uses the file stem as the dataset name for policy exceptions and coverage. Pass `--dataset-name contacts` to override it. Column confidence overrides take precedence over the scan threshold.
 
-`palla scan` exits with `0` when there are no findings and `1` when it finds PII or encounters a scan error. Check the error output to distinguish those cases.
+### Exit Codes
+
+By default, `palla scan` exits with `0` when there are no findings and `1` when it finds PII or encounters a scan or policy load error.
+
+Pass `--ci` to `palla scan` in automated pipelines to distinguish findings from errors:
+
+| Mode                       | Clean (no findings) | Findings detected | Scan / IO / format / policy error |
+| -------------------------- | ------------------- | ----------------- | --------------------------------- |
+| Default (`palla scan ...`) | `0`                 | `1`               | `1`                               |
+| CI (`palla scan ... --ci`) | `0`                 | `1`               | `2`                               |
+
+Note that invalid CLI usage (such as missing arguments or non-existent input or policy paths) exits with `2` from the CLI parser in both modes.
 
 ### Handling scan and audit output
 

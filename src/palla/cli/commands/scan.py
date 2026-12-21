@@ -47,6 +47,11 @@ from ..utils import format_findings_table, load_dataframe
     is_flag=True,
     help="Include sample values in output (use with caution)",
 )
+@click.option(
+    "--ci",
+    is_flag=True,
+    help="Return distinct exit codes: 0 (clean), 1 (findings), 2 (scan or policy error)",
+)
 @click.pass_context
 def scan_command(
     ctx,
@@ -56,6 +61,7 @@ def scan_command(
     dataset_name,
     confidence_threshold,
     show_samples,
+    ci,
 ):
     """
     Scan a data file for PII.
@@ -65,6 +71,12 @@ def scan_command(
 
     INPUT_FILE: Path to the data file to scan (CSV, JSON, or Parquet)
     """
+    error_exit_code = 2 if ci else 1
+    policy_error = ctx.obj.get("policy_error")
+    if policy_error is not None:
+        click.echo(f"Error loading policy: {policy_error}", err=True)
+        sys.exit(error_exit_code)
+
     policy = ctx.obj["policy"]
     verbose = ctx.obj["verbose"]
 
@@ -226,4 +238,4 @@ def scan_command(
             import traceback
 
             traceback.print_exc()
-        sys.exit(1)
+        sys.exit(error_exit_code)

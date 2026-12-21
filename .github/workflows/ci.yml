@@ -56,4 +56,4 @@ jobs:
           uv build
       - name: Smoke test built wheel
         run: |
-          uv run --no-sync python tools/smoke_wheel.py --offline
+          uv run --no-sync python tools/smoke_wheel.py
