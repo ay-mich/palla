@@ -101,8 +101,6 @@ class Scanner:
         """Scan a single column for PII."""
         findings: List[Finding] = []
 
-        threshold = self._column_threshold(column, threshold)
-
         # Convert column to string and scan each value
         series = df[column].astype(str)
 
@@ -118,11 +116,14 @@ class Scanner:
 
         return findings
 
-    def _column_threshold(self, column: str, threshold: float) -> float:
-        rule = self.policy.get_rule_for_column(column)
-        if rule and rule.override_confidence is not None:
-            return rule.override_confidence
-        return threshold
+    def _effective_threshold(
+        self, pii_type: str, column: str, default_threshold: float
+    ) -> float:
+        """Resolve confidence override by specificity (match+column > column > match)."""
+        for _, rule in self.policy.resolve_rules(pii_type=pii_type, column=column):
+            if rule.override_confidence is not None:
+                return rule.override_confidence
+        return default_threshold
 
     def _resolve_threshold(self, confidence_threshold: Optional[float]) -> float:
         """Use the policy default only when no override was supplied."""
@@ -142,7 +143,14 @@ class Scanner:
     ) -> List[Finding]:
         """Run detectors and normalize their matches for every input format."""
         findings: List[Finding] = []
+        threshold_cache: Dict[str, float] = {}
         for detector in self.detector_registry.get_detectors():
+            pii_type = detector.pii_type
+            if pii_type not in threshold_cache:
+                threshold_cache[pii_type] = self._effective_threshold(
+                    pii_type, column, threshold
+                )
+            effective_threshold = threshold_cache[pii_type]
             matches = (
                 detector.find(value)
                 if context is None
@@ -150,9 +158,9 @@ class Scanner:
             )
             for match in matches:
                 finding = self._finding_from_match(
-                    match, detector.pii_type, detector.name, value, column, row_index
+                    match, pii_type, detector.name, value, column, row_index
                 )
-                if finding is not None and finding.confidence >= threshold:
+                if finding is not None and finding.confidence >= effective_threshold:
                     findings.append(finding)
         return findings
 
@@ -212,11 +220,10 @@ class Scanner:
         if self.policy.is_allowed(dataset_name, finding.type):
             return True
 
-        # Check if there's a specific rule for this type or column
-        type_rule = self.policy.get_rule_for_type(finding.type)
-        column_rule = self.policy.get_rule_for_column(finding.column)
-
-        return bool(type_rule or column_rule)
+        return (
+            self.policy.resolve_rule(pii_type=finding.type, column=finding.column)
+            is not None
+        )
 
     def scan_text(
         self, text: str, confidence_threshold: Optional[float] = None
@@ -304,7 +311,6 @@ class Scanner:
                 reader = csv.reader(f)
                 headers = next(reader, [])
                 total_columns = len(headers)
-                thresholds: Dict[str, float] = {}
                 for row_idx, row in enumerate(reader):
                     # Track rows processed
                     total_rows += 1
@@ -314,14 +320,10 @@ class Scanner:
                             if col_idx < len(headers)
                             else f"col_{col_idx}"
                         )
-                        if column_name not in thresholds:
-                            thresholds[column_name] = self._column_threshold(
-                                column_name, threshold
-                            )
                         findings.extend(
                             self._scan_value(
                                 cell,
-                                thresholds[column_name],
+                                threshold,
                                 column_name,
                                 row_idx,
                                 {"column_name": column_name},
@@ -373,10 +375,6 @@ class Scanner:
 
         for key, value in data.items():
             if isinstance(value, str):
-                text_findings = self.scan_text(value, threshold)
-                # Update column name for each finding
-                for finding in text_findings:
-                    finding.column = key
-                    findings.append(finding)
+                findings.extend(self._scan_value(value, threshold, key, 0))
 
         return findings

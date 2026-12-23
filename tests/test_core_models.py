@@ -108,6 +108,16 @@ class TestRule:
         ):
             Rule(match="email", action="mask", override_confidence=1.5)
 
+        # Test bool override_confidence rejected
+        with pytest.raises(
+            ValueError, match="override_confidence must be between 0.0 and 1.0"
+        ):
+            Rule(match="email", action="mask", override_confidence=True)
+
+        # Test empty columns list rejected
+        with pytest.raises(ValueError, match="Rule 'columns' must not be empty"):
+            Rule(match="email", columns=[], action="mask")
+
 
 class TestPolicy:
     """Test Policy model."""
@@ -165,6 +175,38 @@ class TestPolicy:
         # Test non-existent lookups
         assert policy.get_rule_for_type("ssn") is None
         assert policy.get_rule_for_column("unknown_column") is None
+
+    def test_combined_rule_resolution_and_specificity(self):
+        """Combined match+columns rules apply strictly with deterministic specificity."""
+        match_only = Rule(match="email", action="mask")
+        col_only = Rule(columns=["contact"], action="redact")
+        combined = Rule(match="email", columns=["contact"], action="hash")
+        # Deliberately order from least specific to most specific
+        policy = Policy(
+            name="specificity_policy",
+            default_action="nullify",
+            rules=[match_only, col_only, combined],
+        )
+
+        # match+column > column-only > match-only > None
+        assert policy.resolve_rule(pii_type="email", column="contact") is combined
+        assert policy.resolve_rule(pii_type="phone", column="contact") is col_only
+        assert policy.resolve_rule(pii_type="email", column="other") is match_only
+        assert policy.resolve_rule(pii_type="phone", column="other") is None
+
+        # Single-criterion helpers do not leak combined rules
+        scoped_only_policy = Policy(
+            name="scoped_only",
+            rules=[Rule(match="email", columns=["notes"], action="hash")],
+        )
+        assert scoped_only_policy.get_rule_for_column("notes") is None
+        assert scoped_only_policy.get_rule_for_type("email") is None
+        assert (
+            scoped_only_policy.resolve_rule(pii_type="email", column="notes")
+            is not None
+        )
+        assert scoped_only_policy.resolve_rule(pii_type="phone", column="notes") is None
+        assert scoped_only_policy.resolve_rule(pii_type="email", column="other") is None
 
     def test_policy_hash_reflects_full_policy_content(self):
         """Identical policies share a hash while any content change alters it."""

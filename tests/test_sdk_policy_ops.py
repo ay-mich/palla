@@ -102,3 +102,54 @@ def test_sdkpolicy_mutations_and_clone_refresh_policy_hash():
     assert (
         renamed_clone.get_info()["policy_hash"] == renamed_clone._policy._compute_hash()
     )
+
+
+def test_sdkpolicy_rule_matching_specificity_and_exceptions():
+    from palla.core.models import Policy, PolicyException, Rule
+
+    policy = Policy(
+        name="sdk-specificity",
+        default_action="nullify",
+        rules=[
+            Rule(match="email", action="mask"),
+            Rule(columns=["notes"], action="redact"),
+            Rule(match="email", columns=["notes"], action="hash"),
+        ],
+        exceptions=[
+            PolicyException(dataset="trusted_ds", allow_types=["email"]),
+        ],
+    )
+    sdk = SDKPolicy(policy)
+
+    # Combined rule does not leak when column or type does not match
+    assert [r["id"] for r in sdk.get_applicable_rules(pii_type="email")] == [0]
+    assert [r["id"] for r in sdk.get_applicable_rules(column="notes")] == [1]
+
+    # When both match, get_applicable_rules orders match+column > column-only > match-only
+    applicable = sdk.get_applicable_rules(pii_type="email", column="notes")
+    assert [r["id"] for r in applicable] == [2, 1, 0]
+
+    # Dataset exception short-circuits applicable rules
+    assert (
+        sdk.get_applicable_rules(pii_type="email", column="notes", dataset="trusted_ds")
+        == []
+    )
+
+    results = sdk.test_rule_matching(
+        [
+            {"type": "email", "column": "notes", "dataset": "prod"},
+            {"type": "phone", "column": "notes", "dataset": "prod"},
+            {"type": "email", "column": "other", "dataset": "prod"},
+            {"type": "phone", "column": "other", "dataset": "prod"},
+            {"type": "email", "column": "notes", "dataset": "trusted_ds"},
+        ]
+    )
+
+    assert [(r["action_taken"], r["rule_used"]) for r in results] == [
+        ("hash", "rule_index:2"),
+        ("redact", "rule_index:1"),
+        ("mask", "rule_index:0"),
+        ("nullify", "default"),
+        ("allow", "exception"),
+    ]
+    assert results[4]["matching_rules"] == []

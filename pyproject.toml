@@ -77,6 +77,11 @@ warn_unreachable = true
 strict_equality = true
 files = ["src/palla"]
 
+[tool.ruff.lint]
+# Preserve the project rule set across Ruff default changes.
+select = ["E4", "E7", "E9", "F"]
+
+
 [tool.ruff.lint.per-file-ignores]
 "examples/*" = ["E402", "F841", "T201"]
 
