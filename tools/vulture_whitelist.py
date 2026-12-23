@@ -24,11 +24,14 @@ _cli_utils.print_summary
 # Core models analytics helpers
 from palla.core.models import RiskLevel as _RiskLevel
 from palla.core.models import AuditReport as _AuditReport
+from palla.core.models import Policy as _Policy
 
 _RiskLevel
 _AuditReport.get_coverage_by_type
 _AuditReport.get_risk_factors
 _AuditReport.passes_threshold
+_Policy.get_rule_for_column
+_Policy.get_rule_for_type
 
 # Policy loader convenience API
 from palla.policy.loader import PolicyLoader as _PolicyLoader

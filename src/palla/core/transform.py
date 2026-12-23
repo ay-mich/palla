@@ -206,17 +206,9 @@ class Transform:
 
     def _get_action_for_finding(self, finding: Finding) -> str:
         """Determine the transformation action for a finding."""
-        # Check column-specific rule first
-        column_rule = self.policy.get_rule_for_column(finding.column)
-        if column_rule:
-            return column_rule.action
-
-        # Check type-specific rule
-        type_rule = self.policy.get_rule_for_type(finding.type)
-        if type_rule:
-            return type_rule.action
-
-        # Use default action
+        rule = self.policy.resolve_rule(pii_type=finding.type, column=finding.column)
+        if rule:
+            return rule.action
         return self.policy.default_action
 
     def _apply_transformation(
@@ -306,18 +298,9 @@ class Transform:
         self, action: str, pii_type: str, column: Optional[str] = None
     ) -> Dict[str, Any]:
         """Get transformation options from policy rules."""
-        # Column-specific rules take precedence over type-specific rules
-        if column is not None:
-            column_rule = self.policy.get_rule_for_column(column)
-            if column_rule and column_rule.action == action:
-                return dict(column_rule.options) if column_rule.options else {}
-
-        # Check type-specific rule for options
-        type_rule = self.policy.get_rule_for_type(pii_type)
-        if type_rule and type_rule.action == action and type_rule.options:
-            return dict(type_rule.options)
-
-        # Return default options
+        rule = self.policy.resolve_rule(pii_type=pii_type, column=column)
+        if rule and rule.action == action and rule.options:
+            return dict(rule.options)
         return {}
 
     # Note: Replacement is handled inline during transform passes to avoid span drift.

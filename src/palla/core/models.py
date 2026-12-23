@@ -47,6 +47,9 @@ class Rule:
         if not self.match and not self.columns:
             raise ValueError("Rule must specify either 'match' or 'columns'")
 
+        if self.columns is not None and len(self.columns) == 0:
+            raise ValueError("Rule 'columns' must not be empty")
+
         valid_actions = {"mask", "hash", "tokenize", "redact", "nullify"}
         if self.action not in valid_actions:
             raise ValueError(
@@ -54,7 +57,10 @@ class Rule:
             )
 
         if self.override_confidence is not None:
-            if not 0.0 <= self.override_confidence <= 1.0:
+            if (
+                isinstance(self.override_confidence, bool)
+                or not 0.0 <= self.override_confidence <= 1.0
+            ):
                 raise ValueError("override_confidence must be between 0.0 and 1.0")
 
 
@@ -145,20 +151,79 @@ class Policy:
         )
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
 
-    def get_rule_for_column(self, column: str) -> Optional[Rule]:
-        """Get the most specific rule for a column."""
-        # First check for column-specific rules
-        for rule in self.rules:
-            if rule.columns and column in rule.columns:
-                return rule
+    @staticmethod
+    def _rule_specificity(
+        rule: Rule,
+        pii_type: Optional[str] = None,
+        column: Optional[str] = None,
+    ) -> Optional[int]:
+        """Return rule specificity rank when conditions match, else None.
+
+        Specificity order (lower rank wins):
+            0: match + column
+            1: column-only
+            2: match-only
+        """
+        has_match = rule.match is not None
+        has_columns = rule.columns is not None and len(rule.columns) > 0
+
+        if has_match and has_columns:
+            if (
+                pii_type is not None
+                and column is not None
+                and rule.match == pii_type
+                and rule.columns is not None
+                and column in rule.columns
+            ):
+                return 0
+            return None
+
+        if has_columns:
+            if (
+                column is not None
+                and rule.columns is not None
+                and column in rule.columns
+            ):
+                return 1
+            return None
+
+        if has_match:
+            if pii_type is not None and rule.match == pii_type:
+                return 2
+            return None
+
         return None
 
+    def resolve_rules(
+        self,
+        pii_type: Optional[str] = None,
+        column: Optional[str] = None,
+    ) -> List[Tuple[int, Rule]]:
+        """Return matching (index, Rule) pairs ordered by specificity then policy order."""
+        ranked: List[Tuple[int, int, Rule]] = []
+        for idx, rule in enumerate(self.rules):
+            rank = self._rule_specificity(rule, pii_type=pii_type, column=column)
+            if rank is not None:
+                ranked.append((rank, idx, rule))
+        ranked.sort(key=lambda item: (item[0], item[1]))
+        return [(idx, rule) for _, idx, rule in ranked]
+
+    def resolve_rule(
+        self,
+        pii_type: Optional[str] = None,
+        column: Optional[str] = None,
+    ) -> Optional[Rule]:
+        """Return the highest-specificity matching rule for pii_type and/or column."""
+        matches = self.resolve_rules(pii_type=pii_type, column=column)
+        return matches[0][1] if matches else None
+
+    def get_rule_for_column(self, column: str) -> Optional[Rule]:
+        """Get the most specific column-only rule for a column."""
+        return self.resolve_rule(column=column)
+
     def get_rule_for_type(self, pii_type: str) -> Optional[Rule]:
-        """Get the rule for a specific PII type."""
-        for rule in self.rules:
-            if rule.match == pii_type:
-                return rule
-        return None
+        """Get the most specific type-only rule for a PII type."""
+        return self.resolve_rule(pii_type=pii_type)
 
     def is_allowed(self, dataset: str, pii_type: str) -> bool:
         """Check if a PII type is allowed in a specific dataset."""

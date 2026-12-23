@@ -547,3 +547,52 @@ def test_adjacent_and_disjoint_findings_replace_independently(monkeypatch):
     disjoint_out, disjoint_findings = t2.transform_text(disjoint_text)
     assert disjoint_out == "Email [transformed] or call [transformed] today"
     assert len(disjoint_findings) == 2
+
+
+def test_combined_match_and_columns_rule_strict_specificity():
+    policy = Policy(
+        name="combined-rule-specificity",
+        version="1.0",
+        rules=[
+            Rule(match="email", action="mask", options={"mask_char": "*"}),
+            Rule(columns=["notes"], action="redact"),
+            Rule(
+                match="email",
+                columns=["notes"],
+                action="hash",
+                options={"algorithm": "sha256", "max_length": 10},
+            ),
+        ],
+        default_action="nullify",
+    )
+    t = Transform(policy)
+
+    df = pd.DataFrame(
+        {
+            "notes": ["alice@example.com", "555-123-4567"],
+            "other": ["alice@example.com", "555-123-4567"],
+        }
+    )
+    transformed_df, audit = t.transform_dataframe(df, dataset_name="users")
+
+    # (email, notes) -> match+column rule (hash with max_length=10)
+    assert len(transformed_df.loc[0, "notes"]) == 10
+    assert all(c in "0123456789abcdef" for c in transformed_df.loc[0, "notes"])
+    # (phone, notes) -> column-only rule (redact), NOT match+column
+    assert transformed_df.loc[1, "notes"] == "[transformed]"
+    # (email, other) -> match-only rule (mask), NOT match+column
+    assert transformed_df.loc[0, "other"] == "*****@example.com"
+    # (phone, other) -> default_action (nullify)
+    assert pd.isna(transformed_df.loc[1, "other"])
+
+    # Dict transformation obeys the same strict scoping
+    transformed_dict, _ = t.transform_dict(
+        {
+            "notes": "alice@example.com",
+            "other": "alice@example.com",
+        }
+    )
+    assert transformed_dict["notes"] == transformed_df.loc[0, "notes"]
+    assert transformed_dict["other"] == "*****@example.com"
+
+    assert audit.findings[0].action_taken == "hash"
