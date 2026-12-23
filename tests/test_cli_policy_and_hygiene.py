@@ -57,6 +57,59 @@ def test_cli_policy_lifecycle(tmp_path: Path):
     assert "\\n" not in test_res.output
 
 
+def test_cli_policy_validate_renders_structured_errors_and_strict_warnings(
+    tmp_path: Path,
+):
+    runner = CliRunner()
+
+    invalid_policy = tmp_path / "invalid.yaml"
+    invalid_policy.write_text(
+        "name: bad_policy\n"
+        "version: '1'\n"
+        "thresholds:\n"
+        "  min_confidence: 1.5\n"
+        "rules:\n"
+        "  - match: email\n"
+        "    columns: []\n"
+        "    action: tokenize\n"
+        "    options:\n"
+        "      token_length: 0\n",
+        encoding="utf-8",
+    )
+    invalid_res = runner.invoke(cli, ["policy", "validate", str(invalid_policy)])
+    assert invalid_res.exit_code == 1
+    assert "Policy validation failed" in invalid_res.output
+    assert "Error: thresholds.min_confidence" in invalid_res.output
+    assert "Error: Rule 0 columns must be a non-empty list" in invalid_res.output
+    assert "Error: Rule 0 options error: token_length must be greater than 0" in (
+        invalid_res.output
+    )
+    assert "Warning: Policy description is recommended" in invalid_res.output
+
+    # Valid policy without description triggers warning under --strict
+    warn_policy = tmp_path / "warn.yaml"
+    warn_policy.write_text(
+        "name: scoped_ok\n"
+        "version: '1'\n"
+        "rules:\n"
+        "  - match: null\n"
+        "    columns: [notes]\n"
+        "    action: redact\n",
+        encoding="utf-8",
+    )
+    ok_res = runner.invoke(cli, ["policy", "validate", str(warn_policy)])
+    assert ok_res.exit_code == 0
+    assert "Policy is valid" in ok_res.output
+    assert "Warning: Policy description is recommended" in ok_res.output
+
+    strict_res = runner.invoke(
+        cli, ["policy", "validate", str(warn_policy), "--strict"]
+    )
+    assert strict_res.exit_code == 1
+    assert "Policy validation failed" in strict_res.output
+    assert "Treating warnings as errors due to --strict flag" in strict_res.output
+
+
 def test_cli_outputs_have_no_escaped_newlines(tmp_path: Path):
     runner = CliRunner()
 

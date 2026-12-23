@@ -252,3 +252,49 @@ def test_palla_client_scan_and_transform_text_agree_on_policy_threshold(
     assert {"date_of_birth", "email"}.issubset(
         set(client.quick_scan(text, confidence_threshold=0.0)["pii_types"])
     )
+
+
+def test_combined_match_column_override_and_coverage_stay_scoped(scanner, tmp_path):
+    scanner.policy.rules = [
+        Rule(
+            match="sample",
+            columns=["notes"],
+            action="hash",
+            override_confidence=0.0,
+        ),
+        Rule(
+            match="email",
+            columns=["other"],
+            action="mask",
+        ),
+    ]
+
+    csv_path = tmp_path / "scoped.csv"
+    csv_path.write_text("notes,other\nlow high,low high\n", encoding="utf-8")
+
+    df_res = scanner.scan_dataframe(pd.read_csv(csv_path), "ds")
+    csv_res = scanner.scan_file(csv_path, dataset_name="ds")
+
+    # Only column 'notes' gets sample override_confidence=0.0; 'other' keeps 0.8
+    assert [(f.column, f.value) for f in df_res.findings] == [
+        ("notes", "low"),
+        ("notes", "high"),
+        ("other", "high"),
+    ]
+    assert [(f.column, f.value) for f in csv_res.findings] == [
+        ("notes", "low"),
+        ("notes", "high"),
+        ("other", "high"),
+    ]
+
+    # ('sample', 'other') is NOT protected by Rule(match='sample', columns=['notes'])
+    # Protected findings = 2 ('notes'), total findings = 3, declared_fields = 2 -> (2 + 2) / (3 + 2) = 0.8
+    assert df_res.coverage_score == csv_res.coverage_score == pytest.approx(0.8)
+
+    # Scan dict also scopes override_confidence by key
+    dict_findings = scanner.scan_dict({"notes": "low high", "other": "low high"})
+    assert [(f.column, f.value) for f in dict_findings] == [
+        ("notes", "low"),
+        ("notes", "high"),
+        ("other", "high"),
+    ]

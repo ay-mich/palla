@@ -86,11 +86,8 @@ def validate_policy(ctx, policy_file, strict):
         if verbose:
             click.echo(f"Validating policy: {policy_file}")
 
-        # Load and validate the policy
-        policy = load_policy(policy_file)
-
-        # Additional validation using the validator
-        with open(policy_file, "r") as f:
+        # Parse and validate policy structure before constructing Policy models
+        with open(policy_file, "r", encoding="utf-8") as f:
             import yaml
 
             policy_data = yaml.safe_load(f)
@@ -99,13 +96,17 @@ def validate_policy(ctx, policy_file, strict):
         result = validator.validate(policy_data)
 
         if result.is_valid:
-            click.echo("✓ Policy is valid")
+            policy = load_policy(policy_file)
+            if strict and result.warnings:
+                click.echo("✗ Policy validation failed", err=True)
+            else:
+                click.echo("✓ Policy is valid")
 
-            if verbose:
-                click.echo(f"Policy name: {policy.name}")
-                click.echo(f"Version: {policy.version}")
-                click.echo(f"Rules: {len(policy.rules)}")
-                click.echo(f"Exceptions: {len(policy.exceptions)}")
+                if verbose:
+                    click.echo(f"Policy name: {policy.name}")
+                    click.echo(f"Version: {policy.version}")
+                    click.echo(f"Rules: {len(policy.rules)}")
+                    click.echo(f"Exceptions: {len(policy.exceptions)}")
         else:
             click.echo("✗ Policy validation failed", err=True)
             for error in result.errors:

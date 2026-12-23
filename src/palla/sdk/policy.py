@@ -267,51 +267,32 @@ class SDKPolicy:
         Args:
             pii_type: PII type to check
             column: Column name to check
-            dataset: Dataset name to check (currently unused)
+            dataset: Dataset name to check against policy exceptions
 
         Returns:
-            List of applicable rules (preserving policy order)
+            List of applicable rules ordered by specificity
+            (match+column > column-only > match-only) then policy order
         """
-        applicable: List[Dict[str, Any]] = []
+        if (
+            dataset is not None
+            and pii_type is not None
+            and self._policy.is_allowed(dataset, pii_type)
+        ):
+            return []
 
-        for idx, rule in enumerate(self._policy.rules):
-            match_ok = True
-            if pii_type is not None and rule.match is not None:
-                match_ok = rule.match == pii_type
-
-            column_ok = True
-            if column is not None and rule.columns is not None:
-                column_ok = column in rule.columns
-
-            # If both criteria provided and both are constrained, require both
-            if pii_type is not None and column is not None:
-                if rule.match is not None and rule.columns is not None:
-                    if not (match_ok and column_ok):
-                        continue
-                else:
-                    if rule.match is not None and not match_ok:
-                        continue
-                    if rule.columns is not None and not column_ok:
-                        continue
-            else:
-                # Only enforce the provided constraints
-                if pii_type is not None and rule.match is not None and not match_ok:
-                    continue
-                if column is not None and rule.columns is not None and not column_ok:
-                    continue
-
-            applicable.append(
-                {
-                    "id": idx,
-                    "match": rule.match,
-                    "columns": rule.columns,
-                    "action": rule.action,
-                    "options": rule.options,
-                    "override_confidence": rule.override_confidence,
-                }
+        return [
+            {
+                "id": idx,
+                "match": rule.match,
+                "columns": rule.columns,
+                "action": rule.action,
+                "options": rule.options,
+                "override_confidence": rule.override_confidence,
+            }
+            for idx, rule in self._policy.resolve_rules(
+                pii_type=pii_type, column=column
             )
-
-        return applicable
+        ]
 
     def test_rule_matching(
         self, test_cases: List[Dict[str, Any]]
@@ -325,22 +306,43 @@ class SDKPolicy:
         Returns:
             List of test results
         """
-        results = []
+        results: List[Dict[str, Any]] = []
 
         for test_case in test_cases:
+            pii_type = test_case.get("type")
+            column = test_case.get("column")
+            dataset = test_case.get("dataset")
+
+            if (
+                dataset is not None
+                and pii_type is not None
+                and self._policy.is_allowed(dataset, pii_type)
+            ):
+                results.append(
+                    {
+                        "test_case": test_case,
+                        "matching_rules": [],
+                        "action_taken": "allow",
+                        "rule_used": "exception",
+                    }
+                )
+                continue
+
             applicable_rules = self.get_applicable_rules(
-                pii_type=test_case.get("type"),
-                column=test_case.get("column"),
-                dataset=test_case.get("dataset"),
+                pii_type=pii_type,
+                column=column,
+                dataset=dataset,
             )
 
             results.append(
                 {
                     "test_case": test_case,
                     "matching_rules": applicable_rules,
-                    "action_taken": applicable_rules[0]["action"]
-                    if applicable_rules
-                    else self._policy.default_action,
+                    "action_taken": (
+                        applicable_rules[0]["action"]
+                        if applicable_rules
+                        else self._policy.default_action
+                    ),
                     "rule_used": (
                         f"rule_index:{applicable_rules[0]['id']}"
                         if applicable_rules
