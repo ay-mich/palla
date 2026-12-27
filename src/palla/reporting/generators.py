@@ -2,18 +2,90 @@
 Report generators for different output formats.
 """
 
+import copy
 import json
-import logging
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, Any, Optional
 
-from jinja2 import Template
+from jinja2 import Environment
 
 from ..core.models import AuditReport
 from .. import __version__
 from .coverage import CoverageCalculator
 from .templates import get_template
+
+
+def escape_markdown_cell(value: Any) -> str:
+    """Escape Markdown table delimiters and newlines without HTML encoding."""
+    if value is None:
+        return ""
+    return (
+        str(value)
+        .replace("|", "\\|")
+        .replace("\r\n", " ")
+        .replace("\n", " ")
+        .replace("\r", " ")
+    )
+
+
+def create_report_environment(output_format: str) -> Environment:
+    """Create a Jinja2 Environment configured for the target report format."""
+    if output_format == "html":
+        return Environment(autoescape=True)
+    if output_format == "markdown":
+        # Markdown must remain free of HTML entity escaping; table cells escape '|'.
+        env = Environment(autoescape=False)  # nosec B701
+        env.filters["md_cell"] = escape_markdown_cell
+        return env
+    raise ValueError(f"Unsupported report format: {output_format}")
+
+
+def _strip_finding_list_values(findings: Any) -> None:
+    """Remove raw finding values in-place from a list of finding dicts."""
+    if not isinstance(findings, list):
+        return
+    for finding in findings:
+        if isinstance(finding, dict):
+            finding.pop("value", None)
+
+
+def _sanitize_audit_dict_in_place(payload: Dict[str, Any]) -> None:
+    """Strip raw finding values and sample strings in-place from an audit dict."""
+    if "samples" in payload:
+        samples = payload["samples"]
+        if isinstance(samples, dict):
+            payload["samples"] = {}
+        elif isinstance(samples, list):
+            payload["samples"] = []
+        else:
+            payload["samples"] = None
+
+    _strip_finding_list_values(payload.get("findings"))
+
+    findings_by_type = payload.get("findings_by_type")
+    if isinstance(findings_by_type, dict):
+        for items in findings_by_type.values():
+            _strip_finding_list_values(items)
+
+    scan_result = payload.get("scan_result")
+    if isinstance(scan_result, dict):
+        _strip_finding_list_values(scan_result.get("findings"))
+
+    report_metadata = payload.get("report_metadata")
+    if isinstance(report_metadata, dict) and "include_samples" in report_metadata:
+        report_metadata["include_samples"] = False
+
+    nested_audit = payload.get("audit_report")
+    if isinstance(nested_audit, dict):
+        _sanitize_audit_dict_in_place(nested_audit)
+
+
+def sanitize_audit_payload(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Return a deep copy of an audit payload with raw PII values and samples removed."""
+    sanitized = copy.deepcopy(data)
+    _sanitize_audit_dict_in_place(sanitized)
+    return sanitized
 
 
 class BaseReportGenerator:
@@ -74,10 +146,22 @@ class BaseReportGenerator:
             detection_cov.get("confidence_weighted_coverage", 0.0) * 100
         )
 
+        scan_result = audit_report.scan_result
+        scan_metadata = getattr(scan_result, "scan_metadata", None) or {}
+        audit_metadata = getattr(audit_report, "metadata", None) or {}
+        policy_name = audit_metadata.get("policy_name") or scan_metadata.get(
+            "policy_name"
+        )
+        dataset_name = getattr(scan_result, "dataset_name", None)
+        samples = copy.deepcopy(audit_report.samples) if include_samples else {}
+
         # Prepare context
         context = {
             # Basic info
             "job_name": audit_report.job_name,
+            "dataset_name": dataset_name,
+            "policy_name": policy_name,
+            "policy_hash": audit_report.policy_hash or None,
             "timestamp": audit_report.timestamp.strftime("%Y-%m-%d %H:%M:%S"),
             "version": __version__,
             # Key metrics
@@ -116,6 +200,7 @@ class BaseReportGenerator:
             "risk_score": round(residual_risk.get("risk_score", 0.0) * 100, 1),
             # Data
             "findings": findings_data,
+            "samples": samples,
             "pii_type_counts": pii_type_counts,
             "unique_types": len(pii_type_counts),
             "affected_columns": len(
@@ -213,7 +298,7 @@ class HTMLReportGenerator(BaseReportGenerator):
         """
         # Get template
         template_content = get_template(template_name, "html")
-        template = Template(template_content)
+        template = create_report_environment("html").from_string(template_content)
 
         # Prepare context
         context = self._prepare_context(audit_report, include_samples, **kwargs)
@@ -256,7 +341,7 @@ class MarkdownReportGenerator(BaseReportGenerator):
         """
         # Get template
         template_content = get_template(template_name, "markdown")
-        template = Template(template_content)
+        template = create_report_environment("markdown").from_string(template_content)
 
         # Prepare context
         context = self._prepare_context(audit_report, include_samples, **kwargs)
@@ -303,13 +388,7 @@ class JSONReportGenerator(BaseReportGenerator):
         # Add raw audit report data (optionally sanitizing PII samples)
         report_data = audit_report.model_dump()
         if not include_samples:
-            # Remove raw values from nested scan_result findings if present
-            try:
-                for f in report_data.get("scan_result", {}).get("findings", []):
-                    # 'value' and possibly 'evidence' may contain samples
-                    f.pop("value", None)
-            except Exception as e:
-                logging.warning("Failed to remove raw values from findings: %s", e)
+            report_data = sanitize_audit_payload(report_data)
 
         # Combine context and report data
         json_data = {
@@ -320,6 +399,9 @@ class JSONReportGenerator(BaseReportGenerator):
             },
             "summary": {
                 "job_name": context["job_name"],
+                "dataset_name": context["dataset_name"],
+                "policy_name": context["policy_name"],
+                "policy_hash": context["policy_hash"],
                 "timestamp": context["timestamp"],
                 "coverage_score": context["coverage_score"],
                 "residual_risk": context["residual_risk"],
