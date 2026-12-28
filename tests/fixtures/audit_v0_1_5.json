@@ -1,0 +1,43 @@
+{
+  "job_name": "transform_synthetic_customers_v015",
+  "timestamp": "2025-12-09T10:15:30.123456",
+  "policy_hash": "a1b2c3d4e5f67890",
+  "coverage_score": 0.9,
+  "residual_risk": 0.05,
+  "summary_stats": {
+    "total_findings": 3,
+    "unique_types": 2,
+    "affected_columns": 2,
+    "high_confidence": 2,
+    "medium_confidence": 1,
+    "low_confidence": 0
+  },
+  "findings_by_type": {
+    "email": 2,
+    "phone": 1
+  },
+  "performance_metrics": {
+    "total_duration": 0.125,
+    "rows_processed": 10,
+    "columns_processed": 4,
+    "findings_processed": 3,
+    "rows_per_second": 80.0
+  },
+  "samples": {
+    "mask": [
+      "alice@example.com → ****@example.com",
+      "555-010-1234 → ***-***-1234"
+    ],
+    "hash": [
+      "bob@example.com → sha256:9f86d081"
+    ]
+  },
+  "scan_metadata": {
+    "input_file": "synthetic_customers.csv",
+    "output_file": "synthetic_customers_transformed.csv",
+    "dataset_name": "synthetic_customers",
+    "dry_run": false,
+    "policy_name": "default",
+    "policy_version": "1.0"
+  }
+}

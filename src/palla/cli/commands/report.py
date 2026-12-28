@@ -6,12 +6,57 @@ HTML/Markdown/JSON reports. For HTML/Markdown, it uses Jinja2 templates. A
 custom template file can be provided via --template.
 """
 
+import copy
 import json
 import sys
 from pathlib import Path
+from typing import Any, Dict
 
 import click
 from jinja2 import Template
+
+
+def _strip_finding_values(findings: Any) -> None:
+    """Remove raw finding values in-place from a list of finding dicts."""
+    if not isinstance(findings, list):
+        return
+    for finding in findings:
+        if isinstance(finding, dict):
+            finding.pop("value", None)
+
+
+def _sanitize_audit_dict_in_place(payload: Dict[str, Any]) -> None:
+    """Strip raw finding values and sample strings in-place from an audit dict."""
+    if "samples" in payload:
+        samples = payload["samples"]
+        if isinstance(samples, dict):
+            payload["samples"] = {}
+        elif isinstance(samples, list):
+            payload["samples"] = []
+        else:
+            payload["samples"] = None
+
+    _strip_finding_values(payload.get("findings"))
+
+    findings_by_type = payload.get("findings_by_type")
+    if isinstance(findings_by_type, dict):
+        for items in findings_by_type.values():
+            _strip_finding_values(items)
+
+    scan_result = payload.get("scan_result")
+    if isinstance(scan_result, dict):
+        _strip_finding_values(scan_result.get("findings"))
+
+    nested_audit = payload.get("audit_report")
+    if isinstance(nested_audit, dict):
+        _sanitize_audit_dict_in_place(nested_audit)
+
+
+def _sanitize_audit_payload(audit_data: Dict[str, Any]) -> Dict[str, Any]:
+    """Return a copy of audit_data with sample strings and raw finding values removed."""
+    sanitized = copy.deepcopy(audit_data)
+    _sanitize_audit_dict_in_place(sanitized)
+    return sanitized
 
 
 @click.command()
@@ -62,7 +107,10 @@ def report_command(ctx, audit_file, output, output_format, template, include_sam
 
         # Generate report based on format
         if output_format == "json":
-            report_content = json.dumps(audit_data, indent=2, default=str)
+            json_payload = (
+                audit_data if include_samples else _sanitize_audit_payload(audit_data)
+            )
+            report_content = json.dumps(json_payload, indent=2, default=str)
         else:
             # Build a simple context compatible with our templates
             context = {
