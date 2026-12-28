@@ -1,0 +1,25 @@
+# Policy for validating shareable telemetry and screen-time analytics exports.
+# Uses a 0.75 confidence threshold so benign timestamps, package IDs, and
+# aggregate counts pass cleanly while leaked emails, phone numbers, and
+# IP addresses are caught and redacted.
+name: shareable-export-policy
+version: "1.0"
+description: Policy for scanning and redacting shareable analytics exports
+default_action: redact
+thresholds:
+  min_confidence: 0.75
+rules:
+  - match: email
+    action: redact
+    options:
+      placeholder: "[REDACTED_EMAIL]"
+  - match: phone
+    action: redact
+    options:
+      placeholder: "[REDACTED_PHONE]"
+  - match: ip_address
+    action: redact
+    options:
+      placeholder: "[REDACTED_IP]"
+reporting:
+  store_samples: 0

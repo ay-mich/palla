@@ -1,0 +1,26 @@
+[
+  {
+    "bucket_start": "2026-01-16T08:00:00Z",
+    "bundle_id": "com.example.editor",
+    "category": "developer_tools",
+    "active_minutes": 145,
+    "pickups": 6,
+    "session_notes": "focused coding"
+  },
+  {
+    "bucket_start": "2026-01-16T09:00:00Z",
+    "bundle_id": "com.example.terminal",
+    "category": "utilities",
+    "active_minutes": 58,
+    "pickups": 4,
+    "session_notes": "shell session"
+  },
+  {
+    "bucket_start": "2026-01-16T10:00:00Z",
+    "bundle_id": "org.synthetic.reader",
+    "category": "documentation",
+    "active_minutes": 32,
+    "pickups": 2,
+    "session_notes": "reference docs"
+  }
+]
