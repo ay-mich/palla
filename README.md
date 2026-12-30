@@ -74,7 +74,7 @@ For subsequent published releases, use `uv tool upgrade palla` for a registry in
 
 ## Optional dependencies
 
-The base package handles text and CSV scans. Install the pandas extra for DataFrames, CLI file transformations, and other tabular formats.
+The base package handles text and CSV scans and streaming text, CSV, and TSV diffs. Install the pandas extra for DataFrames, CLI file transformations, and other tabular formats.
 
 ```bash
 # DataFrames and tabular file operations
@@ -90,7 +90,7 @@ Parquet and modern Excel files require compatible pandas engines such as `pyarro
 
 ### CLI Usage
 
-The commands below use a synthetic CSV. Install `palla[pandas]` for `transform` and `diff`.
+The commands below use a synthetic CSV. Install `palla[pandas]` for `transform`.
 
 ```bash
 printf 'email\nalice@example.com\n' > data.csv
@@ -117,7 +117,28 @@ palla policy validate new_policy.yaml
 
 `palla scan` uses the file stem as the dataset name for policy exceptions and coverage. Pass `--dataset-name contacts` to override it. Column confidence overrides take precedence over the scan threshold.
 
+### Comparing files
+
+`palla diff` compares CSV/TSV records by position and column name, or `.txt`/`.md`
+files by line. It reads UTF-8 inputs one record at a time, without pandas. Delimited
+files need a header with unique names. Values are compared as text (`001` differs
+from `1`). Added and removed rows or fields count as changes. Other supported
+tabular formats still use pandas.
+
+```bash
+palla diff before.tsv after.tsv --format json
+palla diff before.txt after.txt --format csv -o summary.csv
+```
+
+`--format table|json|csv` applies to stdout and `-o`. By default only counts and
+column names are reported. `--show-changes` collects changed values in memory
+and exposes them in the output (the table previews 20). `--summary-only` takes
+precedence and omits those values.
+
 ### Exit Codes
+
+`palla diff` exits with `0` for changed data, `1` for unchanged data and `2` for
+input, output or usage errors.
 
 By default, `palla scan` exits with `0` when there are no findings and `1` when it finds PII or encounters a scan or policy load error.
 
@@ -132,7 +153,7 @@ Note that invalid CLI usage (such as missing arguments or non-existent input or 
 
 ### Handling scan and audit output
 
-Scan output (`table`, `json`, and `csv`) omits sample values by default unless `--show-samples` is passed; `palla diff` can still display original values. The default transform policy includes original and transformed samples in audit JSON, including reports requested with `--dry-run`. Preview tokens are temporary and may differ from tokens generated later. Set `reporting.store_samples: 0` in your policy to omit those samples and use `palla --policy policy.yaml transform ...` to apply it. Review generated files before sharing them.
+Scan output (`table`, `json`, and `csv`) omits sample values by default unless `--show-samples` is passed; `palla diff` only includes original values with `--show-changes`. The default transform policy includes original and transformed samples in audit JSON, including reports requested with `--dry-run`. Preview tokens are temporary and may differ from tokens generated later. Set `reporting.store_samples: 0` in your policy to omit those samples and use `palla --policy policy.yaml transform ...` to apply it. Review generated files before sharing them.
 
 ### Python SDK / Core
 

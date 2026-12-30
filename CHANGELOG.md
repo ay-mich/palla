@@ -9,11 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Stream CSV/TSV and text/Markdown comparisons in `palla diff` without pandas (#147).
 - Add `tools/smoke_wheel.py`, `make smoke-wheel`, and a CI check to install built base and `[pandas]` wheels into fresh virtual environments and verify offline README Python and CLI flows (#124).
 - Add opt-in `--ci` flag to `palla scan` returning exit code `0` for clean scans, `1` when PII findings are detected, and `2` for scan, IO, format, or policy load errors while keeping default exit codes unchanged (#123).
 
 ### Fixed
 
+- Honor diff formats on stdout, hide values unless requested, distinguish errors from unchanged data, and handle empty frames and nullable strings in quality metrics (#147).
 - Enforce strict `match` + `columns` rule semantics and deterministic specificity (`match+column` > `column-only` > `match-only` > `default_action`) across `Policy.resolve_rule()`, `Scanner`, `Transform`, and `SDKPolicy` (including dataset exceptions in `test_rule_matching()`) (#140).
 - Close `PolicyValidator` schema gaps (`thresholds`, `locale_packs`, `secrets`, `bool`-as-`int` and non-positive length bounds, `match: null` with non-empty `columns`, empty `columns: []`, and scope-aware rule conflict checks) and run `PolicyValidator.validate()` before `load_policy()` in `palla policy validate` so structured errors and warnings render (#140).
 - Resolve overlapping, nested, and duplicate detector spans deterministically (by confidence, span length, then start offset) in `Transform` before applying replacements (#119).

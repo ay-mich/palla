@@ -46,18 +46,23 @@ def cli(ctx, policy, verbose):
         try:
             ctx.obj["policy"] = load_policy(policy)
             if verbose:
-                click.echo(f"Loaded policy from: {policy}")
+                click.echo(
+                    f"Loaded policy from: {policy}",
+                    err=ctx.invoked_subcommand == "diff",
+                )
         except Exception as e:
             if ctx.invoked_subcommand == "scan":
                 ctx.obj["policy_error"] = e
             else:
+                if ctx.invoked_subcommand == "diff":
+                    raise click.UsageError("Unable to load the diff policy") from e
                 click.echo(f"Error loading policy: {e}", err=True)
                 sys.exit(1)
     else:
         # Use default policy
         ctx.obj["policy"] = create_default_policy()
         if verbose:
-            click.echo("Using default policy")
+            click.echo("Using default policy", err=ctx.invoked_subcommand == "diff")
 
 
 # Register commands
