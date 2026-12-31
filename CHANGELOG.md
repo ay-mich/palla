@@ -9,11 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-<<<<<<< HEAD
 - Add frozen synthetic v0.1.5 audit JSON compatibility fixture (`tests/fixtures/audit_v0_1_5.json`) and regression tests verifying `palla report` HTML, Markdown, and JSON output without leaking sample fields (#126).
-=======
 - Add synthetic telemetry and screen-time export fixtures (`tests/fixtures/exports/`), integration tests (`tests/test_export_scanning_integration.py`), and `examples/07_export_scanning.py` demonstrating clean export validation and redaction of seeded RFC-reserved leaks (#127).
->>>>>>> pr176
 - Add `tools/smoke_wheel.py`, `make smoke-wheel`, and a CI check to install built base and `[pandas]` wheels into fresh virtual environments and verify offline README Python and CLI flows (#124).
 - Add opt-in `--ci` flag to `palla scan` returning exit code `0` for clean scans, `1` when PII findings are detected, and `2` for scan, IO, format, or policy load errors while keeping default exit codes unchanged (#123).
 
