@@ -17,6 +17,7 @@ A collection of practical examples demonstrating how to use the Palla library fo
 ├── 04_reporting_and_analysis.py      # Comprehensive reporting and analysis
 ├── 05_real_world_examples.py         # Production-ready patterns and best practices
 ├── 06_compliance_and_governance.py   # Regulatory compliance (GDPR, HIPAA, CCPA)
+├── 07_export_scanning.py             # Shareable telemetry & screen-time export scanning
 ├── requirements.txt                  # Dependencies for examples
 ├── README.md                         # This file
 └── outputs/                          # Generated outputs (created when scripts run)
@@ -72,6 +73,12 @@ A collection of practical examples demonstrating how to use the Palla library fo
 - Audit trail generation and reporting
 - Data governance dashboard metrics
 - Breach notification and consumer request workflows
+
+### 7. Export Scanning (`07_export_scanning.py`)
+
+- Validating clean synthetic telemetry and screen-time exports under an export policy
+- Detecting accidentally seeded identifiers (`@example.com`, 555 numbers, RFC 5737 IPs)
+- Redacting seeded leaks and re-scanning transformed outputs to confirm zero findings
 
 ## 🔧 Requirements
 

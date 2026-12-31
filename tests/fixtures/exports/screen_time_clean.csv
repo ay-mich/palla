@@ -1,0 +1,4 @@
+bucket_start,bundle_id,category,active_minutes,pickups,session_notes
+2026-01-16T08:00:00Z,com.example.editor,developer_tools,145,6,focused coding
+2026-01-16T09:00:00Z,com.example.terminal,utilities,58,4,shell session
+2026-01-16T10:00:00Z,org.synthetic.reader,documentation,32,2,reference docs
