@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Harden HTML, Markdown, and JSON audit reports by enabling Jinja2 autoescaping for HTML only, escaping `|` in Markdown table cells without HTML entities, stripping raw values across `findings`, `findings_by_type`, and `samples` unless `--include-samples` / `include_samples=True`, rendering row `0` instead of `'N/A'`, and displaying `policy_hash`, `policy_name`, and `dataset_name` in report templates (#125).
 - Enforce strict `match` + `columns` rule semantics and deterministic specificity (`match+column` > `column-only` > `match-only` > `default_action`) across `Policy.resolve_rule()`, `Scanner`, `Transform`, and `SDKPolicy` (including dataset exceptions in `test_rule_matching()`) (#140).
 - Close `PolicyValidator` schema gaps (`thresholds`, `locale_packs`, `secrets`, `bool`-as-`int` and non-positive length bounds, `match: null` with non-empty `columns`, empty `columns: []`, and scope-aware rule conflict checks) and run `PolicyValidator.validate()` before `load_policy()` in `palla policy validate` so structured errors and warnings render (#140).
 - Resolve overlapping, nested, and duplicate detector spans deterministically (by confidence, span length, then start offset) in `Transform` before applying replacements (#119).

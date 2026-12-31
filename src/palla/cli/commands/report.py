@@ -6,57 +6,160 @@ HTML/Markdown/JSON reports. For HTML/Markdown, it uses Jinja2 templates. A
 custom template file can be provided via --template.
 """
 
-import copy
 import json
 import sys
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, List
 
 import click
-from jinja2 import Template
+
+from palla.reporting.generators import (
+    create_report_environment,
+    sanitize_audit_payload,
+)
 
 
-def _strip_finding_values(findings: Any) -> None:
-    """Remove raw finding values in-place from a list of finding dicts."""
-    if not isinstance(findings, list):
-        return
-    for finding in findings:
-        if isinstance(finding, dict):
-            finding.pop("value", None)
+def _extract_findings(
+    working_data: Dict[str, Any], include_samples: bool
+) -> List[Dict[str, Any]]:
+    """Extract normalized finding rows from CLI or JSONReportGenerator audit JSON."""
+    nested_audit = working_data.get("audit_report") or {}
+    nested_scan_result = (
+        working_data.get("scan_result") or nested_audit.get("scan_result") or {}
+    )
+
+    raw_findings: List[Dict[str, Any]] = []
+    if isinstance(working_data.get("findings"), list):
+        raw_findings = [f for f in working_data["findings"] if isinstance(f, dict)]
+    elif isinstance(nested_scan_result.get("findings"), list):
+        raw_findings = [
+            f for f in nested_scan_result["findings"] if isinstance(f, dict)
+        ]
+    else:
+        findings_by_type = (
+            working_data.get("findings_by_type")
+            or nested_audit.get("findings_by_type")
+            or {}
+        )
+        if isinstance(findings_by_type, dict):
+            for items in findings_by_type.values():
+                if isinstance(items, list):
+                    raw_findings.extend(f for f in items if isinstance(f, dict))
+
+    normalized: List[Dict[str, Any]] = []
+    for finding in raw_findings:
+        row = finding["row"] if "row" in finding else finding.get("row_index")
+        normalized.append(
+            {
+                "type": finding.get("type", "unknown"),
+                "column": finding.get("column"),
+                "row": row,
+                "confidence": finding.get("confidence", 0.0),
+                "action_taken": finding.get("action_taken"),
+                "sample_value": finding.get("value") if include_samples else None,
+            }
+        )
+    return normalized
 
 
-def _sanitize_audit_dict_in_place(payload: Dict[str, Any]) -> None:
-    """Strip raw finding values and sample strings in-place from an audit dict."""
-    if "samples" in payload:
-        samples = payload["samples"]
-        if isinstance(samples, dict):
-            payload["samples"] = {}
-        elif isinstance(samples, list):
-            payload["samples"] = []
-        else:
-            payload["samples"] = None
+def _build_template_context(
+    working_data: Dict[str, Any], include_samples: bool
+) -> Dict[str, Any]:
+    """Build template rendering context from loaded audit JSON."""
+    scan_metadata = working_data.get("scan_metadata") or {}
+    nested_audit = working_data.get("audit_report") or {}
+    nested_scan_result = (
+        working_data.get("scan_result") or nested_audit.get("scan_result") or {}
+    )
+    nested_scan_meta = nested_scan_result.get("scan_metadata") or {}
+    nested_audit_meta = nested_audit.get("metadata") or {}
+    summary = working_data.get("summary") or {}
 
-    _strip_finding_values(payload.get("findings"))
+    raw_coverage = working_data.get("coverage_score")
+    if raw_coverage is None:
+        raw_coverage = nested_audit.get("coverage_score")
+    if raw_coverage is not None:
+        coverage_score = (
+            round(raw_coverage * 100, 1)
+            if isinstance(raw_coverage, (int, float))
+            else raw_coverage
+        )
+    else:
+        coverage_score = summary.get("coverage_score", 0)
 
-    findings_by_type = payload.get("findings_by_type")
-    if isinstance(findings_by_type, dict):
-        for items in findings_by_type.values():
-            _strip_finding_values(items)
+    raw_risk = working_data.get("residual_risk")
+    if raw_risk is None:
+        raw_risk = nested_audit.get("residual_risk")
+    if raw_risk is not None:
+        residual_risk = (
+            round(raw_risk * 100, 1) if isinstance(raw_risk, (int, float)) else raw_risk
+        )
+    else:
+        residual_risk = summary.get("residual_risk", 0)
 
-    scan_result = payload.get("scan_result")
-    if isinstance(scan_result, dict):
-        _strip_finding_values(scan_result.get("findings"))
+    findings_by_type = (
+        working_data.get("findings_by_type")
+        or nested_audit.get("findings_by_type")
+        or working_data.get("statistics", {}).get("pii_type_counts")
+        or {}
+    )
+    pii_type_counts = {
+        k: (len(v) if isinstance(v, list) else v) for k, v in findings_by_type.items()
+    }
+    total_findings = sum(pii_type_counts.values())
 
-    nested_audit = payload.get("audit_report")
-    if isinstance(nested_audit, dict):
-        _sanitize_audit_dict_in_place(nested_audit)
+    raw_samples = (
+        working_data.get("samples") or nested_audit.get("samples") or {}
+        if include_samples
+        else {}
+    )
+    if isinstance(raw_samples, list):
+        samples: Dict[str, Any] = {"samples": raw_samples} if raw_samples else {}
+    elif isinstance(raw_samples, dict):
+        samples = raw_samples
+    else:
+        samples = {}
 
-
-def _sanitize_audit_payload(audit_data: Dict[str, Any]) -> Dict[str, Any]:
-    """Return a copy of audit_data with sample strings and raw finding values removed."""
-    sanitized = copy.deepcopy(audit_data)
-    _sanitize_audit_dict_in_place(sanitized)
-    return sanitized
+    return {
+        "job_name": (
+            working_data.get("job_name")
+            or scan_metadata.get("job_name")
+            or summary.get("job_name")
+            or nested_audit.get("job_name")
+            or "Unknown"
+        ),
+        "dataset_name": (
+            working_data.get("dataset_name")
+            or scan_metadata.get("dataset_name")
+            or nested_scan_result.get("dataset_name")
+        ),
+        "policy_name": (
+            working_data.get("policy_name")
+            or scan_metadata.get("policy_name")
+            or (working_data.get("metadata") or {}).get("policy_name")
+            or nested_audit_meta.get("policy_name")
+            or nested_scan_meta.get("policy_name")
+        ),
+        "policy_hash": (
+            working_data.get("policy_hash")
+            or scan_metadata.get("policy_hash")
+            or nested_audit.get("policy_hash")
+            or nested_scan_result.get("policy_hash")
+        ),
+        "timestamp": (
+            working_data.get("timestamp")
+            or summary.get("timestamp")
+            or nested_audit.get("timestamp")
+            or "Unknown"
+        ),
+        "coverage_score": coverage_score,
+        "residual_risk": residual_risk,
+        "total_findings": total_findings,
+        "pii_type_counts": pii_type_counts,
+        "findings": _extract_findings(working_data, include_samples),
+        "samples": samples,
+        "include_samples": include_samples,
+    }
 
 
 @click.command()
@@ -108,31 +211,14 @@ def report_command(ctx, audit_file, output, output_format, template, include_sam
         # Generate report based on format
         if output_format == "json":
             json_payload = (
-                audit_data if include_samples else _sanitize_audit_payload(audit_data)
+                audit_data if include_samples else sanitize_audit_payload(audit_data)
             )
             report_content = json.dumps(json_payload, indent=2, default=str)
         else:
-            # Build a simple context compatible with our templates
-            context = {
-                "job_name": audit_data.get("job_name")
-                or audit_data.get("scan_metadata", {}).get("job_name", "Unknown"),
-                "timestamp": audit_data.get("timestamp", "Unknown"),
-                "coverage_score": round(audit_data.get("coverage_score", 0.0) * 100, 1)
-                if isinstance(audit_data.get("coverage_score"), (int, float))
-                else audit_data.get("coverage_score", 0),
-                "residual_risk": round(audit_data.get("residual_risk", 0.0) * 100, 1)
-                if isinstance(audit_data.get("residual_risk"), (int, float))
-                else audit_data.get("residual_risk", 0),
-                "total_findings": sum(
-                    len(v) if isinstance(v, list) else v
-                    for v in (audit_data.get("findings_by_type") or {}).values()
-                ),
-                "pii_type_counts": {
-                    k: (len(v) if isinstance(v, list) else v)
-                    for k, v in (audit_data.get("findings_by_type") or {}).items()
-                },
-                "include_samples": include_samples,
-            }
+            working_data = (
+                audit_data if include_samples else sanitize_audit_payload(audit_data)
+            )
+            context = _build_template_context(working_data, include_samples)
 
             # Choose template content
             if template:
@@ -143,7 +229,8 @@ def report_command(ctx, audit_file, output, output_format, template, include_sam
                 else:
                     template_content = _DEFAULT_MD_TEMPLATE
 
-            report_content = Template(template_content).render(**context)
+            env = create_report_environment(output_format)
+            report_content = env.from_string(template_content).render(**context)
 
         # Write report to file
         with open(output, "w", encoding="utf-8") as f:
@@ -194,6 +281,13 @@ _DEFAULT_HTML_TEMPLATE = """
 <body>
   <h1>PII Audit Report</h1>
   <p>{{ job_name }} — {{ timestamp }}</p>
+  {% if dataset_name or policy_name or policy_hash %}
+  <p>
+    {% if dataset_name %}<strong>Dataset:</strong> {{ dataset_name }}{% endif %}
+    {% if policy_name %}{% if dataset_name %} · {% endif %}<strong>Policy:</strong> {{ policy_name }}{% endif %}
+    {% if policy_hash %}{% if dataset_name or policy_name %} · {% endif %}<strong>Policy Hash:</strong> <code>{{ policy_hash }}</code>{% endif %}
+  </p>
+  {% endif %}
   <div class="metric">
     <div class="card"><strong>Coverage</strong><div>{{ coverage_score }}%</div></div>
     <div class="card"><strong>Residual Risk</strong><div>{{ residual_risk }}%</div></div>
@@ -211,6 +305,48 @@ _DEFAULT_HTML_TEMPLATE = """
     </tbody>
   </table>
   {% endif %}
+
+  {% if findings %}
+  <h2>Findings</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Type</th>
+        <th>Column</th>
+        <th>Row</th>
+        <th>Confidence</th>
+        <th>Action</th>
+        {% if include_samples %}<th>Sample</th>{% endif %}
+      </tr>
+    </thead>
+    <tbody>
+    {% for finding in findings %}
+      <tr>
+        <td>{{ finding.type }}</td>
+        <td>{{ finding.column if finding.column is not none and finding.column != '' else 'N/A' }}</td>
+        <td>{{ finding.row if finding.row is not none else 'N/A' }}</td>
+        <td>{{ (finding.confidence * 100)|round(1) }}%</td>
+        <td>{{ finding.action_taken or 'None' }}</td>
+        {% if include_samples %}<td>{{ finding.sample_value if finding.sample_value is not none else 'N/A' }}</td>{% endif %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  {% if include_samples and samples %}
+  <h2>Samples</h2>
+  <table>
+    <thead><tr><th>Action</th><th>Sample</th></tr></thead>
+    <tbody>
+    {% for action, sample_list in samples.items() %}
+      {% for sample in sample_list %}
+      <tr><td>{{ action }}</td><td>{{ sample }}</td></tr>
+      {% endfor %}
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
 </body>
 </html>
 """
@@ -219,7 +355,10 @@ _DEFAULT_MD_TEMPLATE = """
 # PII Audit Report
 
 **Job:** {{ job_name }}
-**Generated:** {{ timestamp }}
+{% if dataset_name %}**Dataset:** {{ dataset_name }}
+{% endif %}{% if policy_name %}**Policy:** {{ policy_name }}
+{% endif %}{% if policy_hash %}**Policy Hash:** `{{ policy_hash }}`
+{% endif %}**Generated:** {{ timestamp }}
 
 | Metric | Value |
 |---|---|
@@ -231,5 +370,23 @@ _DEFAULT_MD_TEMPLATE = """
 ## PII Types
 {% for t, c in pii_type_counts.items() %}- **{{ t }}**: {{ c }}
 {% endfor %}
+{% endif %}
+
+{% if findings %}
+## Findings
+
+| Type | Column | Row | Confidence | Action |{% if include_samples %} Sample |{% endif %}
+|---|---|---|---|---|{% if include_samples %}---|{% endif %}
+{% for finding in findings %}| {{ finding.type|md_cell }} | {{ (finding.column if finding.column is not none and finding.column != '' else 'N/A')|md_cell }} | {{ finding.row if finding.row is not none else 'N/A' }} | {{ (finding.confidence * 100)|round(1) }}% | {{ (finding.action_taken or 'None')|md_cell }} |{% if include_samples %} {{ (finding.sample_value if finding.sample_value is not none else 'N/A')|md_cell }} |{% endif %}
+{% endfor %}
+{% endif %}
+
+{% if include_samples and samples %}
+## Samples
+
+| Action | Sample |
+|---|---|
+{% for action, sample_list in samples.items() %}{% for sample in sample_list %}| {{ action|md_cell }} | {{ sample|md_cell }} |
+{% endfor %}{% endfor %}
 {% endif %}
 """
