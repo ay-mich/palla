@@ -3,6 +3,7 @@ import json
 import pandas as pd
 from click.testing import CliRunner
 
+from palla.cli.commands.diff import calculate_differences
 from palla.cli.main import cli
 from palla.cli.utils import format_findings_table
 
@@ -276,3 +277,11 @@ def test_cli_scan_ci_mode_and_default_exit_codes(tmp_path: Path):
         ["--policy", str(bad_policy), "transform", str(clean_csv), str(transform_out)],
     )
     assert transform_res.exit_code == 1
+
+
+def test_diff_missing_values_across_dtypes():
+    original = pd.DataFrame({"amount": [1.0, float("nan"), 3.0]})
+    changed = pd.DataFrame({"amount": pd.array([1, None, 4], dtype="Int64")})
+    result = calculate_differences(original, changed, include_details=True)
+    assert result["changed_cells"] == 1
+    assert result["detailed_changes"][0]["row"] == 2

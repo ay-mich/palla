@@ -215,8 +215,17 @@ class CoverageCalculator:
 
         total_cells = original_df.size
 
-        # Calculate preservation metrics
-        unchanged_cells = (original_df == transform_df).sum().sum()
+        # Empty inputs have no lost values or introduced nulls.
+        if not total_cells:
+            return {
+                "preservation_rate": 1.0,
+                "null_introduction_rate": 0.0,
+                "dtype_preservation_rate": 1.0,
+                "format_preservation_rate": 1.0,
+            }
+
+        both_null = original_df.isna() & transform_df.isna()
+        unchanged_cells = (original_df.eq(transform_df) | both_null).sum().sum()
         preservation_rate = unchanged_cells / total_cells
 
         # Calculate null introduction rate
@@ -233,16 +242,17 @@ class CoverageCalculator:
 
         # Calculate format preservation (for string columns)
         format_preservation_scores = []
-        for col in original_df.select_dtypes(include=["object"]).columns:
+        for col in original_df.select_dtypes(include=["object", "string"]).columns:
             if col in transform_df.columns:
-                orig_lengths = original_df[col].astype(str).str.len()
-                transform_lengths = transform_df[col].astype(str).str.len()
+                orig_lengths = original_df[col].astype("string").str.len()
+                transform_lengths = transform_df[col].astype("string").str.len()
                 # Check if lengths are similar (within 20% difference)
                 length_similarity = (
-                    (abs(orig_lengths - transform_lengths) / orig_lengths.clip(lower=1))
-                    <= 0.2
-                ).mean()
-                format_preservation_scores.append(length_similarity)
+                    abs(orig_lengths - transform_lengths) / orig_lengths.clip(lower=1)
+                ) <= 0.2
+                format_preservation_scores.append(
+                    (length_similarity.fillna(False) | both_null[col]).mean()
+                )
 
         format_preservation_rate = (
             sum(format_preservation_scores) / len(format_preservation_scores)

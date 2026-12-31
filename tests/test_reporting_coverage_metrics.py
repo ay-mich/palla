@@ -97,3 +97,21 @@ def test_residual_risk_components():
     assert 0.0 < rr["high_confidence_risk"] <= 1.0
     assert 0.0 < rr["sensitive_type_risk"] <= 1.0
     assert 0.0 < rr["risk_score"] <= 1.0
+
+
+def test_quality_empty_frames_and_nullable_strings():
+    import pandas as pd
+
+    quality = CoverageCalculator().calculate_data_quality_metrics
+    for frame in (pd.DataFrame(), pd.DataFrame({"a": []}), pd.DataFrame(index=[0])):
+        assert quality(frame, frame) == {
+            "preservation_rate": 1.0,
+            "null_introduction_rate": 0.0,
+            "dtype_preservation_rate": 1.0,
+            "format_preservation_rate": 1.0,
+        }
+    original = pd.DataFrame({"name": ["Alice", None]}, dtype="string")
+    masked = pd.DataFrame({"name": ["*", None]}, dtype="string")
+    result = quality(original, masked)
+    assert result["preservation_rate"] == 0.5
+    assert result["format_preservation_rate"] == 0.5
