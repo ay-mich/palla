@@ -226,6 +226,13 @@ HTML_DEFAULT_TEMPLATE = """
     <div class="header">
         <h1>PII Transformation Audit Report</h1>
         <p>{{ job_name }} - {{ timestamp }}</p>
+        {% if dataset_name or policy_name or policy_hash %}
+        <p>
+            {% if dataset_name %}Dataset: {{ dataset_name }}{% endif %}
+            {% if policy_name %}{% if dataset_name %} · {% endif %}Policy: {{ policy_name }}{% endif %}
+            {% if policy_hash %}{% if dataset_name or policy_name %} · {% endif %}Policy Hash: <code>{{ policy_hash }}</code>{% endif %}
+        </p>
+        {% endif %}
     </div>
 
     <div class="metrics-grid">
@@ -287,8 +294,8 @@ HTML_DEFAULT_TEMPLATE = """
                 {% for finding in findings %}
                 <tr>
                     <td><span class="pii-type type-{{ finding.type }}">{{ finding.type }}</span></td>
-                    <td>{{ finding.column or 'N/A' }}</td>
-                    <td>{{ finding.row or 'N/A' }}</td>
+                    <td>{{ finding.column if finding.column is not none and finding.column != '' else 'N/A' }}</td>
+                    <td>{{ finding.row if finding.row is not none else 'N/A' }}</td>
                     <td>
                         <div class="confidence-bar">
                             <div class="confidence-fill confidence-{{ finding.confidence_level }}"
@@ -297,8 +304,32 @@ HTML_DEFAULT_TEMPLATE = """
                         {{ (finding.confidence * 100)|round(1) }}%
                     </td>
                     <td>{{ finding.action_taken or 'None' }}</td>
-                    {% if include_samples %}<td>{{ finding.sample_value or 'N/A' }}</td>{% endif %}
+                    {% if include_samples %}<td>{{ finding.sample_value if finding.sample_value is not none else 'N/A' }}</td>{% endif %}
                 </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+
+    {% if include_samples and samples %}
+    <div class="section">
+        <h2>Sample Transformations</h2>
+        <table class="findings-table">
+            <thead>
+                <tr>
+                    <th>Action</th>
+                    <th>Sample</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for action, sample_list in samples.items() %}
+                    {% for sample in sample_list %}
+                    <tr>
+                        <td>{{ action }}</td>
+                        <td>{{ sample }}</td>
+                    </tr>
+                    {% endfor %}
                 {% endfor %}
             </tbody>
         </table>
@@ -366,6 +397,13 @@ HTML_SUMMARY_TEMPLATE = """
     <div class="header">
         <h1>PII Transformation Summary</h1>
         <p>{{ job_name }} - {{ timestamp }}</p>
+        {% if dataset_name or policy_name or policy_hash %}
+        <p>
+            {% if dataset_name %}Dataset: {{ dataset_name }}{% endif %}
+            {% if policy_name %}{% if dataset_name %} · {% endif %}Policy: {{ policy_name }}{% endif %}
+            {% if policy_hash %}{% if dataset_name or policy_name %} · {% endif %}Policy Hash: <code>{{ policy_hash }}</code>{% endif %}
+        </p>
+        {% endif %}
     </div>
 
     <div class="metrics-grid">
@@ -391,7 +429,10 @@ MARKDOWN_DEFAULT_TEMPLATE = """
 # PII Transformation Audit Report
 
 **Job:** {{ job_name }}
-**Generated:** {{ timestamp }}
+{% if dataset_name %}**Dataset:** {{ dataset_name }}
+{% endif %}{% if policy_name %}**Policy:** {{ policy_name }}
+{% endif %}{% if policy_hash %}**Policy Hash:** `{{ policy_hash }}`
+{% endif %}**Generated:** {{ timestamp }}
 **Version:** {{ version }}
 
 ## Executive Summary
@@ -431,11 +472,20 @@ MARKDOWN_DEFAULT_TEMPLATE = """
 {% if show_findings %}
 ## Findings Details
 
-| Type | Column | Row | Confidence | Action | {% if include_samples %}Sample{% endif %} |
-|------|--------|-----|------------|--------|{% if include_samples %}------{% endif %} |
+| Type | Column | Row | Confidence | Action |{% if include_samples %} Sample |{% endif %}
+|------|--------|-----|------------|--------|{% if include_samples %}--------|{% endif %}
 {% for finding in findings %}
-| {{ finding.type }} | {{ finding.column or 'N/A' }} | {{ finding.row or 'N/A' }} | {{ (finding.confidence * 100)|round(1) }}% | {{ finding.action_taken or 'None' }} | {% if include_samples %}{{ finding.sample_value or 'N/A' }}{% endif %} |
+| {{ finding.type|md_cell }} | {{ (finding.column if finding.column is not none and finding.column != '' else 'N/A')|md_cell }} | {{ finding.row if finding.row is not none else 'N/A' }} | {{ (finding.confidence * 100)|round(1) }}% | {{ (finding.action_taken or 'None')|md_cell }} |{% if include_samples %} {{ (finding.sample_value if finding.sample_value is not none else 'N/A')|md_cell }} |{% endif %}
 {% endfor %}
+{% endif %}
+
+{% if include_samples and samples %}
+## Sample Transformations
+
+| Action | Sample |
+|--------|--------|
+{% for action, sample_list in samples.items() %}{% for sample in sample_list %}| {{ action|md_cell }} | {{ sample|md_cell }} |
+{% endfor %}{% endfor %}
 {% endif %}
 
 ## Data Quality Impact
@@ -458,7 +508,10 @@ MARKDOWN_SUMMARY_TEMPLATE = """
 # PII Transformation Summary
 
 **Job:** {{ job_name }}
-**Generated:** {{ timestamp }}
+{% if dataset_name %}**Dataset:** {{ dataset_name }}
+{% endif %}{% if policy_name %}**Policy:** {{ policy_name }}
+{% endif %}{% if policy_hash %}**Policy Hash:** `{{ policy_hash }}`
+{% endif %}**Generated:** {{ timestamp }}
 
 ## Key Metrics
 

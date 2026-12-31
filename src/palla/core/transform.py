@@ -341,6 +341,7 @@ class Transform:
             performance_metrics=performance_metrics,
             samples=samples or {},
             scan_result=scan_result,
+            metadata={"policy_name": self.policy.name} if self.policy.name else {},
         )
 
     def _calculate_residual_risk(self, scan_result: ScanResult) -> float:
