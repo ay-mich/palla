@@ -1,0 +1,4 @@
+window_start,package_id,command_group,event_count,avg_duration_ms,error_rate,notes
+2026-01-15T00:00:00Z,com.example.devtools,lint,420,185.5,0.01,daily rollup
+2026-01-15T01:00:00Z,org.example.cli,build,195,640.2,0.00,cached build
+2026-01-15T02:00:00Z,io.synthetic.sdk,test,310,412.0,0.02,unit suite

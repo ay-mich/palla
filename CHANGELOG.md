@@ -10,12 +10,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Stream CSV/TSV and text/Markdown comparisons in `palla diff` without pandas (#147).
+- Add frozen synthetic v0.1.5 audit JSON compatibility fixture (`tests/fixtures/audit_v0_1_5.json`) and regression tests verifying `palla report` HTML, Markdown, and JSON output without leaking sample fields (#126).
+- Add synthetic telemetry and screen-time export fixtures (`tests/fixtures/exports/`), integration tests (`tests/test_export_scanning_integration.py`), and `examples/07_export_scanning.py` demonstrating clean export validation and redaction of seeded RFC-reserved leaks (#127).
 - Add `tools/smoke_wheel.py`, `make smoke-wheel`, and a CI check to install built base and `[pandas]` wheels into fresh virtual environments and verify offline README Python and CLI flows (#124).
 - Add opt-in `--ci` flag to `palla scan` returning exit code `0` for clean scans, `1` when PII findings are detected, and `2` for scan, IO, format, or policy load errors while keeping default exit codes unchanged (#123).
 
 ### Fixed
 
 - Honor diff formats on stdout, hide values unless requested, distinguish errors from unchanged data, and handle empty frames and nullable strings in quality metrics (#147).
+- Harden HTML, Markdown, and JSON audit reports by enabling Jinja2 autoescaping for HTML only, escaping `|` in Markdown table cells without HTML entities, stripping raw values across `findings`, `findings_by_type`, and `samples` unless `--include-samples` / `include_samples=True`, rendering row `0` instead of `'N/A'`, and displaying `policy_hash`, `policy_name`, and `dataset_name` in report templates (#125).
 - Enforce strict `match` + `columns` rule semantics and deterministic specificity (`match+column` > `column-only` > `match-only` > `default_action`) across `Policy.resolve_rule()`, `Scanner`, `Transform`, and `SDKPolicy` (including dataset exceptions in `test_rule_matching()`) (#140).
 - Close `PolicyValidator` schema gaps (`thresholds`, `locale_packs`, `secrets`, `bool`-as-`int` and non-positive length bounds, `match: null` with non-empty `columns`, empty `columns: []`, and scope-aware rule conflict checks) and run `PolicyValidator.validate()` before `load_policy()` in `palla policy validate` so structured errors and warnings render (#140).
 - Resolve overlapping, nested, and duplicate detector spans deterministically (by confidence, span length, then start offset) in `Transform` before applying replacements (#119).

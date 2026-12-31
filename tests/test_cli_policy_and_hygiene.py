@@ -254,3 +254,167 @@ def test_sdk_transform_repr_and_report_titles():
     assert "PII Transformation Audit Report" in md
     assert "TRANSFORM" not in html
     assert "TRANSFORM" not in md
+
+
+def test_cli_report_hardening_samples_escaping_and_metadata(tmp_path: Path):
+    audit_payload = {
+        "job_name": "cli_<script>job</script>",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "policy_hash": "hash_abc123",
+        "coverage_score": 0.9,
+        "residual_risk": 0.1,
+        "findings_by_type": {
+            "email": [
+                {
+                    "type": "email",
+                    "value": "secret@example.com",
+                    "column": "col|1",
+                    "row_index": 0,
+                    "confidence": 0.95,
+                    "action_taken": "mask",
+                }
+            ]
+        },
+        "samples": {"mask": ["secret@example.com → *****@example.com | <tag>"]},
+        "scan_metadata": {
+            "dataset_name": "users&<ds>",
+            "policy_name": "strict_policy",
+        },
+    }
+    audit_path = tmp_path / "audit.json"
+    audit_path.write_text(json.dumps(audit_payload), encoding="utf-8")
+
+    runner = CliRunner()
+
+    # JSON output suppresses raw values and samples by default
+    out_json = tmp_path / "out.json"
+    res_json = runner.invoke(
+        cli, ["report", str(audit_path), "--format", "json", "-o", str(out_json)]
+    )
+    assert res_json.exit_code == 0
+    json_text = out_json.read_text(encoding="utf-8")
+    assert "secret@example.com" not in json_text
+    parsed_json = json.loads(json_text)
+    assert "value" not in parsed_json["findings_by_type"]["email"][0]
+    assert parsed_json["samples"] == {}
+
+    # JSON output retains samples when --include-samples is explicitly passed
+    out_json_samples = tmp_path / "out_samples.json"
+    res_json_samples = runner.invoke(
+        cli,
+        [
+            "report",
+            str(audit_path),
+            "--format",
+            "json",
+            "--include-samples",
+            "-o",
+            str(out_json_samples),
+        ],
+    )
+    assert res_json_samples.exit_code == 0
+    parsed_with_samples = json.loads(out_json_samples.read_text(encoding="utf-8"))
+    assert (
+        parsed_with_samples["findings_by_type"]["email"][0]["value"]
+        == "secret@example.com"
+    )
+    assert parsed_with_samples["samples"]["mask"] == [
+        "secret@example.com → *****@example.com | <tag>"
+    ]
+
+    # HTML output autoescapes metacharacters, renders metadata/row 0, hides samples by default
+    out_html = tmp_path / "out.html"
+    res_html = runner.invoke(
+        cli, ["report", str(audit_path), "--format", "html", "-o", str(out_html)]
+    )
+    assert res_html.exit_code == 0
+    html_text = out_html.read_text(encoding="utf-8")
+    assert "<script>" not in html_text
+    assert "<tag>" not in html_text
+    assert "secret@example.com" not in html_text
+    assert "&lt;script&gt;job&lt;/script&gt;" in html_text
+    assert "users&amp;&lt;ds&gt;" in html_text
+    assert "strict_policy" in html_text
+    assert "hash_abc123" in html_text
+    assert "<td>0</td>" in html_text
+
+    # HTML with --include-samples renders escaped samples
+    out_html_samples = tmp_path / "out_samples.html"
+    res_html_samples = runner.invoke(
+        cli,
+        [
+            "report",
+            str(audit_path),
+            "--format",
+            "html",
+            "--include-samples",
+            "-o",
+            str(out_html_samples),
+        ],
+    )
+    assert res_html_samples.exit_code == 0
+    html_samples_text = out_html_samples.read_text(encoding="utf-8")
+    assert "secret@example.com" in html_samples_text
+    assert "&lt;tag&gt;" in html_samples_text
+    assert "<tag>" not in html_samples_text
+
+    # Markdown output hides samples by default and avoids HTML entity corruption
+    out_md = tmp_path / "out.md"
+    res_md = runner.invoke(
+        cli, ["report", str(audit_path), "--format", "markdown", "-o", str(out_md)]
+    )
+    assert res_md.exit_code == 0
+    md_text = out_md.read_text(encoding="utf-8")
+    assert "secret@example.com" not in md_text
+    assert "&lt;" not in md_text
+    assert "&amp;" not in md_text
+    assert "cli_<script>job</script>" in md_text
+    assert "users&<ds>" in md_text
+    assert "strict_policy" in md_text
+    assert "hash_abc123" in md_text
+    assert "| col\\|1 | 0 |" in md_text
+
+    # Markdown with --include-samples escapes pipes in table cells without HTML entities
+    out_md_samples = tmp_path / "out_samples.md"
+    res_md_samples = runner.invoke(
+        cli,
+        [
+            "report",
+            str(audit_path),
+            "--format",
+            "markdown",
+            "--include-samples",
+            "-o",
+            str(out_md_samples),
+        ],
+    )
+    assert res_md_samples.exit_code == 0
+    md_samples_text = out_md_samples.read_text(encoding="utf-8")
+    assert "&lt;" not in md_samples_text
+    assert "secret@example.com → *****@example.com \\| <tag>" in md_samples_text
+
+    # Custom HTML template inherits autoescaping and sample suppression
+    custom_tpl = tmp_path / "custom.html"
+    custom_tpl.write_text(
+        "<p>{{ job_name }}</p><p>{{ samples }}</p><p>{{ findings[0].sample_value }}</p>",
+        encoding="utf-8",
+    )
+    out_custom = tmp_path / "custom_out.html"
+    res_custom = runner.invoke(
+        cli,
+        [
+            "report",
+            str(audit_path),
+            "--format",
+            "html",
+            "--template",
+            str(custom_tpl),
+            "-o",
+            str(out_custom),
+        ],
+    )
+    assert res_custom.exit_code == 0
+    custom_text = out_custom.read_text(encoding="utf-8")
+    assert "<script>" not in custom_text
+    assert "&lt;script&gt;job&lt;/script&gt;" in custom_text
+    assert "secret@example.com" not in custom_text
