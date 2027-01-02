@@ -1,0 +1,740 @@
+version: "1"
+description: >
+  Labeled synthetic detector corpus spanning all 10 built-in PII detectors
+  with synthetic positives and lookalike negatives (timestamps, order IDs,
+  product SKUs, semver strings, and invalid formats) with optional column_name context.
+
+cases:
+  # ---------------------------------------------------------------------------
+  # email (5 pos, 5 neg)
+  # ---------------------------------------------------------------------------
+  - id: email_pos_basic
+    detector: email
+    text: "Contact alice.mercer@example.com for onboarding."
+    expected: true
+    expected_values: ["alice.mercer@example.com"]
+    category: positive
+
+  - id: email_pos_plus_tag
+    detector: email
+    text: "Billing notices sent to jordan+billing@sub.example.org."
+    expected: true
+    expected_values: ["jordan+billing@sub.example.org"]
+    category: positive
+
+  - id: email_pos_column_context
+    detector: email
+    text: "dev_ops42@example.net"
+    column_name: contact_email
+    expected: true
+    expected_values: ["dev_ops42@example.net"]
+    category: positive
+
+  - id: email_pos_co_uk
+    detector: email
+    text: "Primary contact: elena.rostova@mail.example.co.uk"
+    expected: true
+    expected_values: ["elena.rostova@mail.example.co.uk"]
+    category: positive
+
+  - id: email_pos_hyphen_domain
+    detector: email
+    text: "Alerts forwarded to sre-team@test-sandbox.example.io."
+    expected: true
+    expected_values: ["sre-team@test-sandbox.example.io"]
+    category: positive
+
+  - id: email_neg_localhost
+    detector: email
+    text: "Notify admin@localhost after deploy."
+    column_name: contact_email
+    expected: false
+    category: lookalike_negative
+
+  - id: email_neg_missing_local
+    detector: email
+    text: "Handle @example_team mentioned in ticket."
+    expected: false
+    category: lookalike_negative
+
+  - id: email_neg_semver
+    detector: email
+    text: "Released package build v2.4.1-rc.3 today."
+    expected: false
+    category: lookalike_negative
+
+  - id: email_neg_order_id
+    detector: email
+    text: "Order reference ORD-2026-0042 processed."
+    expected: false
+    category: lookalike_negative
+
+  - id: email_neg_numeric_tld
+    detector: email
+    text: "Service endpoint user@123.456 unreachable."
+    expected: false
+    category: lookalike_negative
+
+  # ---------------------------------------------------------------------------
+  # phone (5 pos, 5 neg)
+  # ---------------------------------------------------------------------------
+  - id: phone_pos_dashed
+    detector: phone
+    text: "Call support at 555-014-2201 during business hours."
+    expected: true
+    expected_values: ["555-014-2201"]
+    category: positive
+
+  - id: phone_pos_dotted
+    detector: phone
+    text: "Secondary desk line: 555.019.8834"
+    expected: true
+    expected_values: ["555.019.8834"]
+    category: positive
+
+  - id: phone_pos_intl_us
+    detector: phone
+    text: "Reach callback number +1 555 010 9988."
+    expected: true
+    expected_values: ["+1 555 010 9988"]
+    category: positive
+
+  - id: phone_pos_ten_digits_col
+    detector: phone
+    text: "5550123456"
+    column_name: mobile_phone
+    expected: true
+    expected_values: ["5550123456"]
+    category: positive
+
+  - id: phone_pos_office_tel_col
+    detector: phone
+    text: "Ext desk 555-018-4499"
+    column_name: telephone
+    expected: true
+    expected_values: ["555-018-4499"]
+    category: positive
+
+  - id: phone_neg_sku
+    detector: phone
+    text: "Item SKU-1234-5678 is back in stock."
+    expected: false
+    category: lookalike_negative
+
+  - id: phone_neg_iso_date
+    detector: phone
+    text: "Scheduled release date 2026-12-15 confirmed."
+    expected: false
+    category: lookalike_negative
+
+  - id: phone_neg_semver
+    detector: phone
+    text: "Upgraded runtime from v1.2.3 to v2.0.1."
+    expected: false
+    category: lookalike_negative
+
+  - id: phone_neg_unix_timestamp
+    detector: phone
+    text: "Event timestamp 1735689600 recorded in telemetry."
+    column_name: event_ts
+    expected: false
+    category: lookalike_negative
+    notes: "10-digit Unix timestamp lookalike"
+
+  - id: phone_neg_order_code
+    detector: phone
+    text: "Dispatched ORD-555-1234 from depot."
+    expected: false
+    category: lookalike_negative
+
+  # ---------------------------------------------------------------------------
+  # credit_card (5 pos, 5 neg)
+  # ---------------------------------------------------------------------------
+  - id: cc_pos_visa_dashed
+    detector: credit_card
+    text: "Test card 4111-1111-1111-1111 authorized."
+    expected: true
+    expected_values: ["4111-1111-1111-1111"]
+    category: positive
+
+  - id: cc_pos_mc_spaced
+    detector: credit_card
+    text: "Card on file: 5555 5555 5555 4444"
+    column_name: payment_card
+    expected: true
+    expected_values: ["5555 5555 5555 4444"]
+    category: positive
+
+  - id: cc_pos_plain_digits
+    detector: credit_card
+    text: "Sandbox PAN 4000000000000002"
+    column_name: credit_card_num
+    expected: true
+    expected_values: ["4000000000000002"]
+    category: positive
+
+  - id: cc_pos_discover_test
+    detector: credit_card
+    text: "6011-0009-9013-9424"
+    expected: true
+    expected_values: ["6011-0009-9013-9424"]
+    category: positive
+
+  - id: cc_pos_visa_4242
+    detector: credit_card
+    text: "Gateway sandbox token source 4242 4242 4242 4242."
+    expected: true
+    expected_values: ["4242 4242 4242 4242"]
+    category: positive
+
+  - id: cc_neg_non_luhn
+    detector: credit_card
+    text: "Batch reference 1234-5678-9012-3456 completed."
+    expected: false
+    category: lookalike_negative
+    notes: "Fails Luhn checksum (confidence 0.60, filtered at >= 0.65)"
+
+  - id: cc_neg_order_id
+    detector: credit_card
+    text: "Tracking ORD-1234-5678-9012 shipped."
+    expected: false
+    category: lookalike_negative
+
+  - id: cc_neg_sku_chunks
+    detector: credit_card
+    text: "Warehouse SKU-4411-2233-8899."
+    expected: false
+    category: lookalike_negative
+
+  - id: cc_neg_timestamp_iso
+    detector: credit_card
+    text: "Logged at 2026-12-15T14:30:00Z."
+    expected: false
+    category: lookalike_negative
+
+  - id: cc_neg_semver
+    detector: credit_card
+    text: "Kernel module v6.8.12-200 loaded."
+    expected: false
+    category: lookalike_negative
+
+  # ---------------------------------------------------------------------------
+  # ssn (5 pos, 5 neg)
+  # ---------------------------------------------------------------------------
+  - id: ssn_pos_dashed
+    detector: ssn
+    text: "Synthetic SSN: 123-45-6789"
+    expected: true
+    expected_values: ["123-45-6789"]
+    category: positive
+
+  - id: ssn_pos_dashed_col
+    detector: ssn
+    text: "987-65-4321"
+    column_name: employee_ssn
+    expected: true
+    expected_values: ["987-65-4321"]
+    category: positive
+
+  - id: ssn_pos_nine_digits
+    detector: ssn
+    text: "Applicant tax id 246813579"
+    column_name: social_security
+    expected: true
+    expected_values: ["246813579"]
+    category: positive
+
+  - id: ssn_pos_in_sentence
+    detector: ssn
+    text: "Verified record 555-12-3456 for audit."
+    expected: true
+    expected_values: ["555-12-3456"]
+    category: positive
+
+  - id: ssn_pos_nine_digits_plain
+    detector: ssn
+    text: "Legacy export field 135792468"
+    expected: true
+    expected_values: ["135792468"]
+    category: positive
+
+  - id: ssn_neg_order_code
+    detector: ssn
+    text: "Order ORD-123-45-678 archived."
+    expected: false
+    category: lookalike_negative
+
+  - id: ssn_neg_eight_digits
+    detector: ssn
+    text: "Invoice number 12345678 paid."
+    expected: false
+    category: lookalike_negative
+
+  - id: ssn_neg_iso_date
+    detector: ssn
+    text: "Created on 2026-01-02."
+    expected: false
+    category: lookalike_negative
+
+  - id: ssn_neg_semver
+    detector: ssn
+    text: "Dependency version 12.34.5678 installed."
+    expected: false
+    category: lookalike_negative
+
+  - id: ssn_neg_sku
+    detector: ssn
+    text: "Part SKU-991-22-440 ready."
+    expected: false
+    category: lookalike_negative
+
+  # ---------------------------------------------------------------------------
+  # ip_address (5 pos, 5 neg)
+  # ---------------------------------------------------------------------------
+  - id: ip_pos_testnet1
+    detector: ip_address
+    text: "Request originated from 192.0.2.42."
+    expected: true
+    expected_values: ["192.0.2.42"]
+    category: positive
+
+  - id: ip_pos_testnet2
+    detector: ip_address
+    text: "198.51.100.77"
+    column_name: client_ip
+    expected: true
+    expected_values: ["198.51.100.77"]
+    category: positive
+
+  - id: ip_pos_testnet3
+    detector: ip_address
+    text: "Upstream host 203.0.113.15 responded."
+    column_name: host_addr
+    expected: true
+    expected_values: ["203.0.113.15"]
+    category: positive
+
+  - id: ip_pos_ipv6
+    detector: ip_address
+    text: "Endpoint 2001:0db8:0000:0000:0000:0000:0000:0001 connected."
+    column_name: ipv6_address
+    expected: true
+    expected_values: ["2001:0db8:0000:0000:0000:0000:0000:0001"]
+    category: positive
+
+  - id: ip_pos_loopback
+    detector: ip_address
+    text: "Localhealth bind 127.0.0.1:8080 active."
+    expected: true
+    expected_values: ["127.0.0.1"]
+    category: positive
+
+  - id: ip_neg_semver
+    detector: ip_address
+    text: "Build artifact v1.2.3 published."
+    expected: false
+    category: lookalike_negative
+
+  - id: ip_neg_out_of_range
+    detector: ip_address
+    text: "Invalid placeholder 999.999.999.999 ignored."
+    expected: false
+    category: lookalike_negative
+
+  - id: ip_neg_three_octets
+    detector: ip_address
+    text: "Version 10.20.30 deprecated."
+    expected: false
+    category: lookalike_negative
+
+  - id: ip_neg_sku_dots
+    detector: ip_address
+    text: "SKU-400.500.600.700 backordered."
+    expected: false
+    category: lookalike_negative
+
+  - id: ip_neg_timestamp
+    detector: ip_address
+    text: "Snapshot 2026.01.02 taken at midnight."
+    expected: false
+    category: lookalike_negative
+
+  # ---------------------------------------------------------------------------
+  # url (5 pos, 5 neg)
+  # ---------------------------------------------------------------------------
+  - id: url_pos_https_path
+    detector: url
+    text: "See documentation at https://example.com/docs/getting-started."
+    expected: true
+    expected_values: ["https://example.com/docs/getting-started"]
+    category: positive
+    notes: "Exercises hyphenated path segment"
+
+  - id: url_pos_http_port_query
+    detector: url
+    text: "Callback: http://portal.example.org:8080/hook?event=sync"
+    column_name: webhook_url
+    expected: true
+    expected_values: ["http://portal.example.org:8080/hook?event=sync"]
+    category: positive
+
+  - id: url_pos_fragment
+    detector: url
+    text: "https://docs.example.net/guide/v1#overview"
+    column_name: website
+    expected: true
+    expected_values: ["https://docs.example.net/guide/v1#overview"]
+    category: positive
+
+  - id: url_pos_root
+    detector: url
+    text: "Homepage is https://www.example.com"
+    expected: true
+    expected_values: ["https://www.example.com"]
+    category: positive
+
+  - id: url_pos_underscore_path
+    detector: url
+    text: "Artifact mirror https://cdn.example.org/builds/latest_release.tar.gz"
+    expected: true
+    expected_values: ["https://cdn.example.org/builds/latest_release.tar.gz"]
+    category: positive
+
+  - id: url_neg_ftp
+    detector: url
+    text: "Mirror ftp://files.example.com/archive.tar.gz"
+    expected: false
+    category: lookalike_negative
+
+  - id: url_neg_relative_path
+    detector: url
+    text: "Read src/palla/detectors/patterns.py for details."
+    expected: false
+    category: lookalike_negative
+
+  - id: url_neg_semver
+    detector: url
+    text: "Release tag v2.1.0-alpha.1 tagged."
+    expected: false
+    category: lookalike_negative
+
+  - id: url_neg_order_ref
+    detector: url
+    text: "Order ORD-2026/0091 dispatched."
+    expected: false
+    category: lookalike_negative
+
+  - id: url_neg_mailto
+    detector: url
+    text: "Send mailto:help@example.com for support."
+    expected: false
+    category: lookalike_negative
+
+  # ---------------------------------------------------------------------------
+  # person_name (5 pos, 5 neg)
+  # ---------------------------------------------------------------------------
+  - id: name_pos_full_col
+    detector: person_name
+    text: "Alice Mercer"
+    column_name: full_name
+    expected: true
+    expected_values: ["Alice Mercer"]
+    category: positive
+
+  - id: name_pos_customer_col
+    detector: person_name
+    text: "Customer: Jordan Vance"
+    column_name: customer_name
+    expected: true
+    expected_values: ["Jordan Vance"]
+    category: positive
+
+  - id: name_pos_three_parts_col
+    detector: person_name
+    text: "Elena Marie Rostova"
+    column_name: first_last_name
+    expected: true
+    expected_values: ["Elena Marie Rostova"]
+    category: positive
+
+  - id: name_pos_reviewer_col
+    detector: person_name
+    text: "Reviewed by Marcus Chen"
+    column_name: reviewer_name
+    expected: true
+    expected_values: ["Marcus Chen"]
+    category: positive
+
+  - id: name_pos_last_first_col
+    detector: person_name
+    text: "Priya Nair"
+    column_name: contact_full_name
+    expected: true
+    expected_values: ["Priya Nair"]
+    category: positive
+
+  - id: name_neg_sku_lowercase
+    detector: person_name
+    text: "sku-12345-alpha"
+    column_name: full_name
+    expected: false
+    category: lookalike_negative
+
+  - id: name_neg_all_caps_status
+    detector: person_name
+    text: "ERROR TIMEOUT RETRY"
+    column_name: full_name
+    expected: false
+    category: lookalike_negative
+
+  - id: name_neg_timestamp
+    detector: person_name
+    text: "2026-12-15T14:30:00Z"
+    column_name: full_name
+    expected: false
+    category: lookalike_negative
+
+  - id: name_neg_semver
+    detector: person_name
+    text: "v1.4.2-rc1"
+    column_name: customer_name
+    expected: false
+    category: lookalike_negative
+
+  - id: name_neg_title_case_no_ctx
+    detector: person_name
+    text: "Order Status"
+    column_name: status_label
+    expected: false
+    category: lookalike_negative
+    notes: "Title-cased phrase outside name column scores 0.60, below 0.65 threshold"
+
+  # ---------------------------------------------------------------------------
+  # address (5 pos, 5 neg)
+  # ---------------------------------------------------------------------------
+  - id: address_pos_street
+    detector: address
+    text: "Ship to 742 Maple Street, Springfield."
+    expected: true
+    expected_values: ["742 Maple Street"]
+    category: positive
+
+  - id: address_pos_ave_col
+    detector: address
+    text: "100 Oak Avenue"
+    column_name: street_address
+    expected: true
+    expected_values: ["100 Oak Avenue"]
+    category: positive
+
+  - id: address_pos_rd
+    detector: address
+    text: "Office located at 2500 Pine Road."
+    expected: true
+    expected_values: ["2500 Pine Road"]
+    category: positive
+
+  - id: address_pos_blvd_col
+    detector: address
+    text: "420 Cedar Blvd"
+    column_name: billing_address
+    expected: true
+    expected_values: ["420 Cedar Blvd"]
+    category: positive
+
+  - id: address_pos_lane
+    detector: address
+    text: "Deliver package to 18 Willow Lane."
+    expected: true
+    expected_values: ["18 Willow Lane"]
+    category: positive
+
+  - id: address_neg_order_items
+    detector: address
+    text: "Order 12 items from warehouse."
+    expected: false
+    category: lookalike_negative
+
+  - id: address_neg_semver
+    detector: address
+    text: "Build 2.4.1 release candidate."
+    expected: false
+    category: lookalike_negative
+
+  - id: address_neg_sku
+    detector: address
+    text: "SKU-9988-AX22 ready for pickup."
+    expected: false
+    category: lookalike_negative
+
+  - id: address_neg_timestamp
+    detector: address
+    text: "Synced at 2026-05-01T09:15:00Z."
+    expected: false
+    category: lookalike_negative
+
+  - id: address_neg_route_metric
+    detector: address
+    text: "Processed 450 requests per second."
+    expected: false
+    category: lookalike_negative
+
+  # ---------------------------------------------------------------------------
+  # date_of_birth (5 pos, 5 neg)
+  # ---------------------------------------------------------------------------
+  - id: dob_pos_iso_col
+    detector: date_of_birth
+    text: "1990-04-15"
+    column_name: date_of_birth
+    expected: true
+    expected_values: ["1990-04-15"]
+    category: positive
+
+  - id: dob_pos_slash_col
+    detector: date_of_birth
+    text: "DOB: 07/22/1985"
+    column_name: dob
+    expected: true
+    expected_values: ["07/22/1985"]
+    category: positive
+
+  - id: dob_pos_dash_col
+    detector: date_of_birth
+    text: "11-03-1992"
+    column_name: born_on
+    expected: true
+    expected_values: ["11-03-1992"]
+    category: positive
+
+  - id: dob_pos_birth_date_col
+    detector: date_of_birth
+    text: "Born 1988-12-09 in test record."
+    column_name: birth_date
+    expected: true
+    expected_values: ["1988-12-09"]
+    category: positive
+
+  - id: dob_pos_slash_birth_col
+    detector: date_of_birth
+    text: "01/15/1979"
+    column_name: customer_birth
+    expected: true
+    expected_values: ["01/15/1979"]
+    category: positive
+
+  - id: dob_neg_iso_timestamp_z
+    detector: date_of_birth
+    text: "2026-12-15T14:30:00Z"
+    column_name: dob
+    expected: false
+    category: lookalike_negative
+    notes: "ISO-8601 timestamp with T suffix does not match word boundary"
+
+  - id: dob_neg_event_date_no_dob_ctx
+    detector: date_of_birth
+    text: "2026-12-15 14:30:00"
+    column_name: created_at
+    expected: false
+    category: lookalike_negative
+    notes: "Generic timestamp without DOB context scores 0.50, below 0.65 threshold"
+
+  - id: dob_neg_semver
+    detector: date_of_birth
+    text: "v1.2.3"
+    column_name: dob
+    expected: false
+    category: lookalike_negative
+
+  - id: dob_neg_order_id
+    detector: date_of_birth
+    text: "ORD-2026-0042"
+    column_name: dob
+    expected: false
+    category: lookalike_negative
+
+  - id: dob_neg_ship_date_col
+    detector: date_of_birth
+    text: "2026-11-30"
+    column_name: ship_date
+    expected: false
+    category: lookalike_negative
+    notes: "Non-birth date column containing 'date' scores 0.70 (known trade-off)"
+
+  # ---------------------------------------------------------------------------
+  # drivers_license (5 pos, 5 neg)
+  # ---------------------------------------------------------------------------
+  - id: dl_pos_letter_seven_col
+    detector: drivers_license
+    text: "D1234567"
+    column_name: drivers_license
+    expected: true
+    expected_values: ["D1234567"]
+    category: positive
+
+  - id: dl_pos_two_letters_six_col
+    detector: drivers_license
+    text: "License: AB123456"
+    column_name: dl_number
+    expected: true
+    expected_values: ["AB123456"]
+    category: positive
+
+  - id: dl_pos_letter_eight_col
+    detector: drivers_license
+    text: "B98765432"
+    column_name: driver_id
+    expected: true
+    expected_values: ["B98765432"]
+    category: positive
+
+  - id: dl_pos_eight_digits_col
+    detector: drivers_license
+    text: "98765432"
+    column_name: license_no
+    expected: true
+    expected_values: ["98765432"]
+    category: positive
+
+  - id: dl_pos_two_letters_seven_col
+    detector: drivers_license
+    text: "CD7654321"
+    column_name: drivers_license_id
+    expected: true
+    expected_values: ["CD7654321"]
+    category: positive
+
+  - id: dl_neg_order_three_letters
+    detector: drivers_license
+    text: "ORD123456"
+    column_name: drivers_license
+    expected: false
+    category: lookalike_negative
+
+  - id: dl_neg_sku_seven_digits
+    detector: drivers_license
+    text: "SKU-1234567"
+    column_name: drivers_license
+    expected: false
+    category: lookalike_negative
+
+  - id: dl_neg_semver
+    detector: drivers_license
+    text: "v2.4.1"
+    column_name: drivers_license
+    expected: false
+    category: lookalike_negative
+
+  - id: dl_neg_timestamp
+    detector: drivers_license
+    text: "2026-12-15T14:30:00Z"
+    column_name: drivers_license
+    expected: false
+    category: lookalike_negative
+
+  - id: dl_neg_eight_digits_no_ctx
+    detector: drivers_license
+    text: "Batch 87654321 completed"
+    column_name: batch_id
+    expected: false
+    category: lookalike_negative
+    notes: "Numeric batch ID outside license column scores 0.60, below 0.65 threshold"
